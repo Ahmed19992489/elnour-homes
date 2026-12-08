@@ -7,18 +7,20 @@
 //   1. Resolve the route (product slug / category slug / static page).
 //   2. Prefetch the data the page needs through the tRPC caller and seed
 //      the React Query cache with the exact query keys the client uses.
-//   3. Preload the lazy page module so renderToString renders the real
-//      page instead of the Suspense fallback.
-//   4. renderToString with a memory location, then return the HTML plus
-//      the dehydrated cache and the <head> metadata for the template.
+//   3. Preload the lazy page modules so the Suspense boundaries resolve.
+//   4. renderToPipeableStream (renderToString cannot render Suspense
+//      boundaries — the pages are React.lazy — so it aborts and returns
+//      only the fallback) with a static location hook, then return the
+//      HTML plus the dehydrated cache and the <head> metadata.
 
 import React from "react";
-import { renderToString } from "react-dom/server";
+import { renderToPipeableStream } from "react-dom/server";
+import { Writable } from "node:stream";
 import { QueryClient, QueryClientProvider, dehydrate } from "@tanstack/react-query";
 import { createTRPCClient, httpBatchLink } from "@trpc/client";
 import { getQueryKey } from "@trpc/react-query";
 import superjson from "superjson";
-import { memoryLocation } from "wouter/memory-location";
+import type { BaseLocationHook, BaseSearchHook } from "wouter";
 import App from "./App";
 import { trpc } from "./lib/trpc";
 import type { AppRouter } from "../../server/routers";
@@ -45,8 +47,8 @@ const PAGE_MODULES = [
 
 function splitUrl(url: string): { pathname: string; search: string } {
   const [pathname, search = ""] = url.split("?");
-  // memoryLocation adds the "?" itself, so the search string is returned
-  // without it.
+  // The search string is returned without the "?" — matching what
+  // wouter's memory location hook used to provide.
   return { pathname, search };
 }
 
@@ -91,11 +93,15 @@ export async function render(url: string, prefetch: SsrPrefetch) {
   data.products = products;
   data.siteContent = siteContent;
   data.contact = contact;
-  set(getQueryKey(trpc.categories.active), categories);
-  set(getQueryKey(trpc.products.active), products);
-  set(getQueryKey(trpc.siteContent.list), siteContent);
-  if (contact) set(getQueryKey(trpc.contactInfo.get), contact);
-  if (settings) set(getQueryKey(trpc.settings.get), settings);
+  // getQueryKey defaults to type "any" (a fuzzy key without the type),
+  // but useQuery looks data up under type "query" — seeding without the
+  // type writes under a different hash and the components stay in their
+  // loading state during SSR (and refetch after hydration).
+  set(getQueryKey(trpc.categories.active, undefined, "query"), categories);
+  set(getQueryKey(trpc.products.active, undefined, "query"), products);
+  set(getQueryKey(trpc.siteContent.list, undefined, "query"), siteContent);
+  if (contact) set(getQueryKey(trpc.contactInfo.get, undefined, "query"), contact);
+  if (settings) set(getQueryKey(trpc.settings.get, undefined, "query"), settings);
 
   // Review stats for the product cards (rating badges).
   const prefetchCardReviews = async (list: { id?: number }[]) => {
@@ -103,7 +109,7 @@ export async function render(url: string, prefetch: SsrPrefetch) {
       list.map(async (p) => {
         if (p.id == null) return;
         const rev = await prefetch.reviewsForProduct(p.id).catch(() => null);
-        if (rev) set(getQueryKey(trpc.reviews.forProduct, { productId: p.id }), rev);
+        if (rev) set(getQueryKey(trpc.reviews.forProduct, { productId: p.id }, "query"), rev);
       })
     );
   };
@@ -118,7 +124,7 @@ export async function render(url: string, prefetch: SsrPrefetch) {
       data.category = category;
       const catProducts = await prefetch.productsActive(category.slug).catch(() => []);
       data.products = catProducts;
-      set(getQueryKey(trpc.products.active, { category: category.slug }), catProducts);
+      set(getQueryKey(trpc.products.active, { category: category.slug }, "query"), catProducts);
       await prefetchCardReviews(catProducts);
     } else if (/^\d+$/.test(slug)) {
       // Legacy /products/:id -> 301 to the slug URL.
@@ -131,13 +137,13 @@ export async function render(url: string, prefetch: SsrPrefetch) {
       const product = await prefetch.productsBySlug(slug).catch(() => undefined);
       if (product) {
         data.product = product;
-        set(getQueryKey(trpc.products.bySlug, { slug }), product);
+        set(getQueryKey(trpc.products.bySlug, { slug }, "query"), product);
         const cat = categories.find((c) => c.slug === product.category);
         if (cat) data.category = cat;
         const rev = await prefetch.reviewsForProduct(product.id).catch(() => null);
         if (rev) {
           data.reviewStats = rev.stats;
-          set(getQueryKey(trpc.reviews.forProduct, { productId: product.id }), rev);
+          set(getQueryKey(trpc.reviews.forProduct, { productId: product.id }, "query"), rev);
         }
       }
     }
@@ -145,32 +151,59 @@ export async function render(url: string, prefetch: SsrPrefetch) {
     const offers = await prefetch.couponsOffers().catch(() => null);
     if (offers) {
       data.offers = offers;
-      set(getQueryKey(trpc.coupons.getOffers), offers);
+      set(getQueryKey(trpc.coupons.getOffers, undefined, "query"), offers);
     }
   } else if (path === "/work" || path === "/our-work") {
     const gallery = await prefetch.galleryList().catch(() => []);
-    set(getQueryKey(trpc.gallery.list), gallery);
+    set(getQueryKey(trpc.gallery.list, undefined, "query"), gallery);
   }
 
   const head = buildHead(path, data);
 
-  // Preload every lazy page module so renderToString renders the real page
-  // instead of the Suspense fallback ("جاري تحميل الصفحة…").
+  // Preload every lazy page module so the Suspense boundaries resolve
+  // instead of rendering the fallback ("جاري تحميل الصفحة…").
   await Promise.all(PAGE_MODULES.map((load) => load().catch(() => undefined)));
 
-  const { hook, searchHook } = memoryLocation({
-    path: pathname,
-    searchPath: search,
-    static: true,
-  });
+  // wouter's memoryLocation hook calls useSyncExternalStore without a
+  // getServerSnapshot, which throws during renderToString ("Missing
+  // getServerSnapshot, which is required for server-rendered content")
+  // and makes every SSR page fall back to the SPA shell. SSR only ever
+  // renders one fixed URL per request, so a plain static hook is all
+  // the Router needs here — no subscription, no navigation.
+  const locationHook: BaseLocationHook = () => [pathname, () => {}];
+  const searchHook: BaseSearchHook = () => search;
 
-  const html = renderToString(
-    <QueryClientProvider client={queryClient}>
-      <trpc.Provider client={trpcClient} queryClient={queryClient}>
-        <App locationHook={hook} searchHook={searchHook} />
-      </trpc.Provider>
-    </QueryClientProvider>
-  );
+  // renderToString cannot render Suspense boundaries (the pages are
+  // React.lazy), so it aborts and returns only the fallback content.
+  // renderToPipeableStream with onAllReady waits for the lazy modules,
+  // then streams the complete HTML.
+  const html = await new Promise<string>((resolve, reject) => {
+    const { pipe } = renderToPipeableStream(
+      <QueryClientProvider client={queryClient}>
+        <trpc.Provider client={trpcClient} queryClient={queryClient}>
+          <App locationHook={locationHook} searchHook={searchHook} />
+        </trpc.Provider>
+      </QueryClientProvider>,
+      {
+        onAllReady() {
+          let out = "";
+          const writable = new Writable({
+            write(chunk, _encoding, callback) {
+              out += chunk.toString();
+              callback();
+            },
+          });
+          writable.on("finish", () => resolve(out));
+          writable.on("error", reject);
+          pipe(writable);
+        },
+        onShellError: reject,
+        onError(error) {
+          console.error("[SSR] render error (continuing with fallback content):", error);
+        },
+      },
+    );
+  });
 
   return { html, dehydratedState: dehydrate(queryClient), head };
 }
