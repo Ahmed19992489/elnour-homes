@@ -11,7 +11,7 @@ import { z } from "zod";
 import * as db from "./db";
 import * as orderNotifications from "./orderNotifications";
 import { notifyOwner } from "./_core/notification";
-import { computeCartItemPrice, isOptionAvailable } from "../shared/cartPricing";
+import { computeCartItemPrice, isOptionAvailable, parseJsonOptions } from "../shared/cartPricing";
 
 const couponReasons = {
   invalidCode: "رمز الكوبون غير صحيح",
@@ -464,7 +464,8 @@ export const appRouter = router({
 
         // Update notification status
         if (orderResult[0]) {
-          const orderId = typeof orderResult[0].insertId === 'number' ? orderResult[0].insertId : undefined;
+          const rawId = (orderResult[0] as any)?.id ?? (orderResult[0] as any)?.insertId;
+          const orderId = typeof rawId === "number" ? rawId : undefined;
           if (orderId) {
             await db.updateOrderNotificationStatus(orderId, notificationSent);
             const createdOrder = await db.getOrderById(orderId);
@@ -646,25 +647,24 @@ export const appRouter = router({
         }
 
         // 6. In-app + customer notifications
-        if (orderResult[0]) {
-          const orderId = typeof orderResult[0].insertId === "number" ? orderResult[0].insertId : undefined;
-          if (orderId) {
-            await db.updateOrderNotificationStatus(orderId, notificationSent);
-            const createdOrder = await db.getOrderById(orderId);
-            if (createdOrder) {
-              try {
-                await orderNotifications.createOrderInAppNotification(createdOrder, "status_changed");
-              } catch (error) {
-                console.warn("[Order notifications] Failed to create in-app notification after cart order creation", error);
-              }
-              void orderNotifications.notifyOrderCustomer(createdOrder, "status_changed", { includeInApp: false }).catch((error) => {
-                console.warn("[Order notifications] Failed after cart order creation", error);
-              });
+        const cartRawId = (orderResult[0] as any)?.id ?? (orderResult[0] as any)?.insertId;
+        const cartOrderId = typeof cartRawId === "number" ? cartRawId : undefined;
+        if (cartOrderId) {
+          await db.updateOrderNotificationStatus(cartOrderId, notificationSent);
+          const createdOrder = await db.getOrderById(cartOrderId);
+          if (createdOrder) {
+            try {
+              await orderNotifications.createOrderInAppNotification(createdOrder, "status_changed");
+            } catch (error) {
+              console.warn("[Order notifications] Failed to create in-app notification after cart order creation", error);
             }
+            void orderNotifications.notifyOrderCustomer(createdOrder, "status_changed", { includeInApp: false }).catch((error) => {
+              console.warn("[Order notifications] Failed after cart order creation", error);
+            });
           }
         }
 
-        return { success: true, notificationSent, orderId: typeof orderResult[0]?.insertId === "number" ? (orderResult[0].insertId as number) : undefined, subtotal, discount: couponApplied.discount };
+        return { success: true, notificationSent, orderId: cartOrderId, subtotal, discount: couponApplied.discount };
       }),
     list: adminProcedure.query(async () => {
       return db.getOrders();

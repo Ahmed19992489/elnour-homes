@@ -1417,7 +1417,7 @@ ${orderUrl}`
 }
 
 // shared/cartPricing.ts
-function parseJsonOptions2(value) {
+function parseJsonOptions(value) {
   try {
     if (!value) return [];
     const parsed = JSON.parse(value);
@@ -1436,7 +1436,7 @@ function computeCartItemPrice(product, selectedSize, selectedColor) {
     const perMeter = product.pricePerMeter ? parseFloat(String(product.pricePerMeter)) : 0;
     return perMeter || basePrice;
   }
-  const sizeOptions = parseJsonOptions2(product.sizeOptions);
+  const sizeOptions = parseJsonOptions(product.sizeOptions);
   if (sizeOptions.length && selectedSize) {
     const match = sizeOptions.find(
       (opt) => (opt.labelAr ?? "").toLocaleLowerCase() === selectedSize.trim().toLocaleLowerCase() || (opt.labelEn ?? "").toLocaleLowerCase() === selectedSize.trim().toLocaleLowerCase()
@@ -1460,7 +1460,7 @@ function normalizeText(text2) {
 function isOptionAvailable(values, jsonOptions, key, selected) {
   if (!selected || !selected.trim()) return true;
   const legacy = splitOptions(values);
-  const json = parseJsonOptions2(jsonOptions);
+  const json = parseJsonOptions(jsonOptions);
   if (legacy.length === 0 && json.length === 0) return true;
   const normSelected = normalizeText(selected);
   if (legacy.some((v) => {
@@ -1853,7 +1853,8 @@ var appRouter = router({
         console.warn("Failed to send notification:", e);
       }
       if (orderResult[0]) {
-        const orderId = typeof orderResult[0].insertId === "number" ? orderResult[0].insertId : void 0;
+        const rawId = orderResult[0]?.id ?? orderResult[0]?.insertId;
+        const orderId = typeof rawId === "number" ? rawId : void 0;
         if (orderId) {
           await updateOrderNotificationStatus(orderId, notificationSent);
           const createdOrder = await getOrderById(orderId);
@@ -2005,24 +2006,23 @@ var appRouter = router({
       } catch (e) {
         console.warn("Failed to send notification:", e);
       }
-      if (orderResult[0]) {
-        const orderId = typeof orderResult[0].insertId === "number" ? orderResult[0].insertId : void 0;
-        if (orderId) {
-          await updateOrderNotificationStatus(orderId, notificationSent);
-          const createdOrder = await getOrderById(orderId);
-          if (createdOrder) {
-            try {
-              await createOrderInAppNotification(createdOrder, "status_changed");
-            } catch (error) {
-              console.warn("[Order notifications] Failed to create in-app notification after cart order creation", error);
-            }
-            void notifyOrderCustomer(createdOrder, "status_changed", { includeInApp: false }).catch((error) => {
-              console.warn("[Order notifications] Failed after cart order creation", error);
-            });
+      const cartRawId = orderResult[0]?.id ?? orderResult[0]?.insertId;
+      const cartOrderId = typeof cartRawId === "number" ? cartRawId : void 0;
+      if (cartOrderId) {
+        await updateOrderNotificationStatus(cartOrderId, notificationSent);
+        const createdOrder = await getOrderById(cartOrderId);
+        if (createdOrder) {
+          try {
+            await createOrderInAppNotification(createdOrder, "status_changed");
+          } catch (error) {
+            console.warn("[Order notifications] Failed to create in-app notification after cart order creation", error);
           }
+          void notifyOrderCustomer(createdOrder, "status_changed", { includeInApp: false }).catch((error) => {
+            console.warn("[Order notifications] Failed after cart order creation", error);
+          });
         }
       }
-      return { success: true, notificationSent, orderId: typeof orderResult[0]?.insertId === "number" ? orderResult[0].insertId : void 0, subtotal, discount: couponApplied.discount };
+      return { success: true, notificationSent, orderId: cartOrderId, subtotal, discount: couponApplied.discount };
     }),
     list: adminProcedure.query(async () => {
       return getOrders();
