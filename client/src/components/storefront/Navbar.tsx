@@ -19,7 +19,7 @@ import { useAuth } from "@/_core/hooks/useAuth";
 import { Button } from "@/components/ui/button";
 import CustomerAuthDialog from "./CustomerAuthDialog";
 
-const BOOKING_WHATSAPP = "01041939388";
+const BOOKING_WHATSAPP = "01114323218";
 const AFTERSALES_PHONE = "01118182424";
 
 export default function Navbar() {

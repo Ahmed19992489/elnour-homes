@@ -11,6 +11,7 @@ import { sdk } from "./sdk";
 import { openAccountNotificationStream } from "../notificationStream";
 import { serveStatic, setupVite } from "./vite";
 import * as db from "../db";
+import { productUrl } from "../../shared/productUtils";
 
 function isPortAvailable(port: number): Promise<boolean> {
   return new Promise(resolve => {
@@ -81,6 +82,123 @@ async function startServer() {
       res.status(401).json({ error: "authentication_required" });
     }
   });
+
+  // Dynamic sitemap + llms.txt — generated from the live catalog on every
+  // request, so they are always current (no stale static file, no rebuild
+  // needed when a product is added or edited). Registered BEFORE serveStatic
+  // so they are not swallowed by the SSR catch-all.
+  const SITE_ORIGIN = process.env.CANONICAL_ORIGIN || "https://elnourhomes.com";
+  const xmlEsc = (s: string) =>
+    s.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;");
+  const fmtDate = (d: Date | string | null | undefined) => {
+    if (!d) return "";
+    try {
+      return new Date(d).toISOString().slice(0, 10);
+    } catch {
+      return "";
+    }
+  };
+  app.get("/sitemap.xml", async (_req, res) => {
+    try {
+      const [products, categories] = await Promise.all([
+        db.getActiveProducts(),
+        db.getActiveCategories(),
+      ]);
+      const urls: string[] = [];
+      const staticPages: [string, string, string][] = [
+        ["", "daily", "1.0"],
+        ["products", "daily", "0.9"],
+        ["work", "weekly", "0.7"],
+        ["offers", "weekly", "0.7"],
+        ["about", "monthly", "0.6"],
+        ["story", "monthly", "0.6"],
+        ["contact", "monthly", "0.6"],
+        ["privacy", "yearly", "0.3"],
+        ["terms", "yearly", "0.3"],
+        ["returns", "yearly", "0.3"],
+      ];
+      for (const [p, freq, prio] of staticPages) {
+        urls.push(
+          `<url><loc>${SITE_ORIGIN}/${p}</loc><changefreq>${freq}</changefreq><priority>${prio}</priority></url>`
+        );
+      }
+      for (const c of categories) {
+        const lastmod = fmtDate(c.updatedAt);
+        urls.push(
+          `<url><loc>${SITE_ORIGIN}/products/${xmlEsc(c.slug)}</loc>${lastmod ? `<lastmod>${lastmod}</lastmod>` : ""}<changefreq>weekly</changefreq><priority>0.8</priority></url>`
+        );
+      }
+      for (const p of products) {
+        const lastmod = fmtDate(p.updatedAt);
+        urls.push(
+          `<url><loc>${SITE_ORIGIN}${xmlEsc(productUrl(p))}</loc>${lastmod ? `<lastmod>${lastmod}</lastmod>` : ""}<changefreq>weekly</changefreq><priority>0.8</priority></url>`
+        );
+      }
+      res
+        .type("application/xml")
+        .set("Cache-Control", "public, max-age=3600")
+        .send(
+          `<?xml version="1.0" encoding="UTF-8"?>\n<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">\n${urls.join("\n")}\n</urlset>`
+        );
+    } catch (err) {
+      console.error("[Sitemap] failed:", err);
+      res.status(500).send("Sitemap unavailable");
+    }
+  });
+  app.get("/llms.txt", async (_req, res) => {
+    try {
+      const [products, categories] = await Promise.all([
+        db.getActiveProducts(),
+        db.getActiveCategories(),
+      ]);
+      const lines: string[] = [
+        "# Elnour Home — النور هوم",
+        "",
+        "> Elnour Home (النور هوم) is an Egyptian brand designing and manufacturing premium steel furniture, wall decor and metal solutions since 1980. Family business, factory in Alexandria (no showroom — factory visits only).",
+        "",
+        "## Pages",
+        "",
+        `- [Home](${SITE_ORIGIN}/)`,
+        `- [Catalog](${SITE_ORIGIN}/products)`,
+        `- [Our work](${SITE_ORIGIN}/work)`,
+        `- [Offers](${SITE_ORIGIN}/offers)`,
+        `- [About](${SITE_ORIGIN}/about)`,
+        `- [Our story](${SITE_ORIGIN}/story)`,
+        `- [Contact](${SITE_ORIGIN}/contact)`,
+        "",
+        "## Categories",
+        "",
+        ...categories.map((c) => `- [${c.nameAr}](${SITE_ORIGIN}/products/${c.slug})`),
+        "",
+        "## Products",
+        "",
+        ...products.map(
+          (p) => `- [${p.nameAr || p.name}](${SITE_ORIGIN}${productUrl(p)})`
+        ),
+        "",
+        "## Contact",
+        "",
+        "- Sales & orders (WhatsApp): 01114323218",
+        "- After-sales / customer service: 01118182424",
+        "- Facebook: https://www.facebook.com/profile.php?id=1279778485472651",
+        "- Instagram: https://www.instagram.com/elnourforsteel",
+        `- Website: ${SITE_ORIGIN}`,
+        "",
+        "## Notes",
+        "",
+        "- Prices are in EGP. Delivery and installation are free in Alexandria; 7–10 working days after agreement.",
+        "- Steel products are made-to-measure in many cases; partitions, doors, gates and staircases need on-site measurement.",
+      ];
+      res
+        .type("text/plain; charset=utf-8")
+        .set("Cache-Control", "public, max-age=3600")
+        .send(lines.join("\n"));
+    } catch (err) {
+      console.error("[llms.txt] failed:", err);
+      res.status(500).send("Unavailable");
+    }
+  });
+
   // development mode uses Vite, production mode uses static files
   if (process.env.NODE_ENV === "development") {
     await setupVite(app, server);

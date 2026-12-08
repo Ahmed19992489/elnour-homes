@@ -7,9 +7,9 @@ export type OrderWhatsAppMessageInput = {
   orderUrl?: string;
 };
 
-export const DEFAULT_BOOKING_WHATSAPP = "01041939388";
+export const DEFAULT_BOOKING_WHATSAPP = "01114323218";
 export const DEFAULT_AFTERSALES_PHONE = "01118182424";
-export const DEFAULT_BUSINESS_WHATSAPP = "01041939388";
+export const DEFAULT_BUSINESS_WHATSAPP = "01114323218";
 export const DEFAULT_BUSINESS_WHATSAPP_MESSAGE = "مرحباً، أرغب في حجز واستفسار عن منتجات وتصاميم Elnour Home";
 export const DEFAULT_AFTERSALES_WHATSAPP_MESSAGE = "مرحباً، أود التواصل مع خدمة ما بعد البيع والدعم بخصوص طلب في Elnour Home";
 

@@ -1,4 +1,5 @@
 import { useAuth } from "@/_core/hooks/useAuth";
+import { productUrl } from "@shared/productUtils";
 import { startLogin } from "@/const";
 import { useLanguage } from "@/contexts/LanguageContext";
 import { trpc } from "@/lib/trpc";
@@ -13,10 +14,10 @@ import React, { useEffect, useMemo, useState } from "react";
 import { Link, useLocation } from "wouter";
 import CustomerAuthDialog from "./CustomerAuthDialog";
 
-const DEFAULT_WHATSAPP = "01041939388";
+const DEFAULT_WHATSAPP = "01114323218";
 const DEFAULT_SUPPORT_PHONE = "01118182424";
 const DEFAULT_WHATSAPP_MESSAGE = "مرحباً، أرغب في حجز واستفسار عن أعمال Elnour Home";
-const DEFAULT_FACEBOOK = "https://www.facebook.com/Elnour.home";
+const DEFAULT_FACEBOOK = "https://www.facebook.com/profile.php?id=1279778485472651";
 
 function buildWhatsAppLink(number: string, message: string) {
   return buildBusinessWhatsAppUrl(number, message || DEFAULT_WHATSAPP_MESSAGE);
@@ -128,10 +129,10 @@ export default function PublicLayout({ children }: { children: React.ReactNode }
     setLocation(query ? `/products?q=${encodeURIComponent(query)}` : "/products");
   };
 
-  const openProductSearchResult = (productId: number) => {
+  const openProductSearchResult = (product: { id?: number; slug?: string | null; name?: string | null; nameAr?: string | null }) => {
     setSearchQuery("");
     setMenuOpen(false);
-    setLocation(`/product/${productId}`);
+    setLocation(productUrl(product));
   };
 
   const openCategorySearchResult = (slug: string) => {
@@ -146,7 +147,7 @@ export default function PublicLayout({ children }: { children: React.ReactNode }
     return <div className="absolute inset-x-0 top-full z-50 mt-2 overflow-hidden rounded-xl border border-[#d9d3c4] bg-white p-2 shadow-xl" role="status" aria-live="polite">
       {productSearchResults.length ? <div>
         <p className="px-2 pb-1 pt-1 text-[11px] font-bold tracking-wide text-[#9c762a]">{lang === "ar" ? "المنتجات المطابقة" : "Matching products"}</p>
-        {productSearchResults.map((product) => <button key={product.id} type="button" onClick={() => openProductSearchResult(product.id)} className="flex w-full flex-col rounded-lg px-3 py-2 text-right transition hover:bg-[#f2eee5]">
+        {productSearchResults.map((product) => <button key={product.id} type="button" onClick={() => openProductSearchResult(product)} className="flex w-full flex-col rounded-lg px-3 py-2 text-right transition hover:bg-[#f2eee5]">
           <span className="text-sm font-bold text-[#24211d]">{lang === "ar" ? product.nameAr || product.name : product.name || product.nameAr}</span>
           {product.category ? <span className="mt-0.5 text-xs text-[#746c60]">{product.category}</span> : null}
         </button>)}
@@ -264,7 +265,7 @@ export default function PublicLayout({ children }: { children: React.ReactNode }
 
       <div className="fixed bottom-5 right-5 z-30 flex flex-col gap-3" dir="ltr">
         <a
-          href="https://www.facebook.com/Elnour.home"
+          href="https://www.facebook.com/profile.php?id=1279778485472651"
           target="_blank"
           rel="noreferrer"
           title={lang === "ar" ? "راسلنا على فيسبوك / ماسنجر" : "Message us on Facebook / Messenger"}
@@ -318,7 +319,7 @@ export default function PublicLayout({ children }: { children: React.ReactNode }
             <div className="mt-3 flex flex-col gap-2 text-sm text-[#d6d0c7]">
               <a href={WHATSAPP_LINK} target="_blank" rel="noreferrer" className="flex items-center gap-2 hover:text-[#d5af58] transition-colors">
                 <MessageCircle className="h-4 w-4 text-emerald-500 shrink-0" />
-                <span>{lang === "ar" ? "حجز وطلب واتساب: 01041939388" : "Booking WhatsApp: 01041939388"}</span>
+                <span>{lang === "ar" ? "حجز وطلب واتساب: 01114323218" : "Booking WhatsApp: 01114323218"}</span>
               </a>
               <a href={`tel:${contact?.phone || DEFAULT_SUPPORT_PHONE}`} className="flex items-center gap-2 hover:text-[#d5af58] transition-colors">
                 <ShieldCheck className="h-4 w-4 text-[#d5af58] shrink-0" />
@@ -329,12 +330,6 @@ export default function PublicLayout({ children }: { children: React.ReactNode }
                 <a href={contact.instagramUrl} target="_blank" rel="noreferrer" className="flex items-center gap-2 hover:text-white" aria-label="Instagram">
                   <Instagram className="h-4 w-4" />
                   Instagram
-                </a>
-              ) : null}
-              {contact?.telegramUrl ? (
-                <a href={contact.telegramUrl} target="_blank" rel="noreferrer" className="flex items-center gap-2 hover:text-white" aria-label="Telegram">
-                  <Send className="h-4 w-4" />
-                  Telegram
                 </a>
               ) : null}
             </div>

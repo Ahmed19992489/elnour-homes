@@ -65,14 +65,22 @@ export function UpdateHead({
       el.content = content;
     });
 
+    // JSON-LD scripts: the SSR-injected @graph (FurnitureStore + Product +
+    // BreadcrumbList) has no top-level @type, so collect types from the
+    // graph too. When this page provides its own jsonLd, the server graph
+    // is replaced by the client's fresh copy; otherwise keep at most one.
     const pageLd = Array.from(document.querySelectorAll<HTMLScriptElement>('head > script[type="application/ld+json"]'));
     let kept = false;
     pageLd.forEach((s) => {
       if (s.hasAttribute("data-page-jsonld")) { s.remove(); return; }
       try {
         const d = JSON.parse(s.textContent || "");
-        const types = Array.isArray(d?.["@type"]) ? d["@type"] : [d?.["@type"]];
+        const types = [
+          d?.["@type"],
+          ...(Array.isArray(d?.["@graph"]) ? d["@graph"].map((e: { "@type"?: string }) => e?.["@type"]) : []),
+        ].flat().filter(Boolean);
         if (types.includes("Product")) {
+          if (jsonLd) { s.remove(); return; }
           if (kept) s.remove();
           else kept = true;
         }

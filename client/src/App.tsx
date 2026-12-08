@@ -2,7 +2,9 @@ import { Toaster } from "@/components/ui/sonner";
 import React, { Suspense, lazy } from "react";
 import { TooltipProvider } from "@/components/ui/tooltip";
 import { useRoleRedirect } from "@/hooks/useRoleRedirect";
-import { Route, Switch } from "wouter";
+import { Router as WouterRouter, Route, Switch, useParams, type BaseLocationHook, type BaseSearchHook } from "wouter";
+import { useEffect } from "react";
+import { trpc } from "./lib/trpc";
 import ErrorBoundary from "./components/ErrorBoundary";
 import { ThemeProvider } from "./contexts/ThemeContext";
 import { LanguageProvider } from "./contexts/LanguageContext";
@@ -65,7 +67,20 @@ function PageLoader() {
   );
 }
 
-function Router() {
+/**
+ * /products/:slug is shared by category pages and product pages (both live
+ * under /products/<slug>). Categories win when the slug matches one;
+ * otherwise the slug is a product slug.
+ */
+function ProductOrCategory() {
+  const { slug } = useParams<{ slug: string }>();
+  const { data: categories } = trpc.categories.active.useQuery();
+  const isCategory = categories?.some((c) => c.slug === slug);
+  if (isCategory) return <CategoryPage />;
+  return <ProductDetail />;
+}
+
+function RouterInner() {
   useRoleRedirect();
   return (
     <Suspense fallback={<PageLoader />}>
@@ -73,7 +88,7 @@ function Router() {
         <Route path="/" component={Home} />
         <Route path="/products" component={CatalogPage} />
         <Route path="/catalog" component={CatalogPage} />
-        <Route path="/products/:slug" component={CategoryPage} />
+        <Route path="/products/:slug" component={ProductOrCategory} />
         <Route path="/product/:id" component={ProductDetail} />
         <Route path="/about" component={() => <ContentPage sectionKey="about" />} />
         <Route path="/story" component={() => <ContentPage sectionKey="story" />} />
@@ -111,7 +126,31 @@ function Router() {
   );
 }
 
-function App() {
+/**
+ * Wraps the routes in wouter's Router so SSR can inject a memory location
+ * (entry-server.tsx) instead of the browser location.
+ */
+function Router({
+  locationHook,
+  searchHook,
+}: {
+  locationHook?: BaseLocationHook;
+  searchHook?: BaseSearchHook;
+} = {}) {
+  return (
+    <WouterRouter hook={locationHook} searchHook={searchHook}>
+      <RouterInner />
+    </WouterRouter>
+  );
+}
+
+function App({
+  locationHook,
+  searchHook,
+}: {
+  locationHook?: BaseLocationHook;
+  searchHook?: BaseSearchHook;
+} = {}) {
   return (
     <ErrorBoundary>
       <ThemeProvider defaultTheme="light">
@@ -120,7 +159,7 @@ function App() {
           <WishlistProvider>
           <TooltipProvider>
             <Toaster richColors closeButton position="top-center" />
-            <Router />
+            <Router locationHook={locationHook} searchHook={searchHook} />
             <Suspense fallback={null}>
               <CookieConsent />
             </Suspense>

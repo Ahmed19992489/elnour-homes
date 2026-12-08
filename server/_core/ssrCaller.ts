@@ -15,6 +15,11 @@ export async function buildSsrPrefetch(req: Request, res: Response): Promise<Ssr
     categoriesActive: () => caller.categories.active(),
     productsActive: (category) => caller.products.active(category ? { category } : undefined),
     productsById: (id) => caller.products.byId({ id }),
+    productsBySlug: (slug) => caller.products.bySlug({ slug }),
+    couponsOffers: () => caller.coupons.getOffers(),
+    contactInfoGet: () => caller.contactInfo.get(),
+    settingsGet: () => caller.settings.get(),
+    reviewsForProduct: (productId) => caller.reviews.forProduct({ productId }),
     galleryList: () => caller.gallery.list(),
   };
 }

@@ -9,10 +9,10 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
 
-const BOOKING_WHATSAPP = "01041939388";
+const BOOKING_WHATSAPP = "01114323218";
 const AFTERSALES_PHONE = "01118182424";
 const SECONDARY_PHONE = "01114323218";
-const DEFAULT_FACEBOOK = "https://www.facebook.com/Elnour.home";
+const DEFAULT_FACEBOOK = "https://www.facebook.com/profile.php?id=1279778485472651";
 
 function waNumber(n: string): string {
   const digits = n.replace(/\D/g, "");
@@ -25,8 +25,8 @@ export default function ContactPage() {
     title: lang === "ar" ? "اتصل بنا | Elnour Home - النور هوم" : "Contact Us | Elnour Home",
     description:
       lang === "ar"
-        ? "تواصل مع Elnour Home (النور هوم) عبر واتساب الحجز 01041939388، أو خدمة ما بعد البيع 01118182424، أو عبر نموذج الرسائل."
-        : "Contact Elnour Home via Booking WhatsApp 01041939388 or After-Sales Service 01118182424.",
+        ? "تواصل مع Elnour Home (النور هوم) عبر واتساب الحجز 01114323218، أو خدمة ما بعد البيع 01118182424، أو عبر نموذج الرسائل."
+        : "Contact Elnour Home via Booking WhatsApp 01114323218 or After-Sales Service 01118182424.",
     path: "/contact",
   });
   const [form, setForm] = useState({ name: "", phone: "", email: "", subject: "", message: "" });
@@ -47,8 +47,8 @@ export default function ContactPage() {
       icon: MessageCircle,
       titleAr: "واتساب الحجز والطلبات",
       titleEn: "Booking & Orders WhatsApp",
-      valueAr: "01041939388 — احجز أي منتج أو استفسر عن التصاميم والأسعار",
-      valueEn: "01041939388 — Book any product or inquire about designs & prices",
+      valueAr: "01114323218 — احجز أي منتج أو استفسر عن التصاميم والأسعار",
+      valueEn: "01114323218 — Book any product or inquire about designs & prices",
       href: bookingWaLink,
       ctaAr: "احجز عبر واتساب الآن",
       ctaEn: "Book via WhatsApp",

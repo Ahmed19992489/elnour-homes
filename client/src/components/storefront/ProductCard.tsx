@@ -1,4 +1,5 @@
 import { useLanguage } from "@/contexts/LanguageContext";
+import { productUrl } from "@shared/productUtils";
 import { useCart } from "@/contexts/CartContext";
 import { useWishlist } from "@/contexts/WishlistContext";
 import { ArrowLeft, Heart, PackageOpen, ShoppingCart } from "lucide-react";
@@ -47,7 +48,7 @@ export default function ProductCard({ product, categoryName }: ProductCardProps)
 
   return (
     <article className="group overflow-hidden rounded-2xl border border-[#e0dacd] bg-white shadow-sm transition-all duration-200 hover:-translate-y-1 hover:shadow-xl">
-      <Link href={`/product/${product.id}`} className="relative block aspect-[4/3] overflow-hidden bg-[#eee9df]">
+      <Link href={productUrl(product)} className="relative block aspect-[4/3] overflow-hidden bg-[#eee9df]">
         {image ? <img src={image} alt={title} className="h-full w-full object-cover transition-transform duration-500 group-hover:scale-105" /> : <div className="flex h-full items-center justify-center text-[#ad842f]"><PackageOpen className="h-10 w-10" /></div>}
         {hasDiscount ? (
           <span className={`absolute top-2.5 ${isRTL ? "right-2.5" : "left-2.5"} z-10 inline-flex items-center rounded-full bg-gradient-to-r from-red-600 to-rose-500 px-2.5 py-0.5 text-xs font-black text-white shadow-md`}>
@@ -66,7 +67,7 @@ export default function ProductCard({ product, categoryName }: ProductCardProps)
       </Link>
       <div className="space-y-3 p-4">
         {categoryName ? <span className="text-xs font-bold text-[#ad842f]">{categoryName}</span> : null}
-        <Link href={`/product/${product.id}`} className="block truncate text-lg font-bold text-[#24211d] hover:text-[#ad842f]">{title}</Link>
+        <Link href={productUrl(product)} className="block truncate text-lg font-bold text-[#24211d] hover:text-[#ad842f]">{title}</Link>
         {reviewSummary ? (
           <div className="flex items-center gap-1.5">
             <StarRatingDisplay value={reviewSummary.average} count={reviewSummary.count} />
@@ -94,7 +95,7 @@ export default function ProductCard({ product, categoryName }: ProductCardProps)
             >
               <ShoppingCart className="h-4 w-4" />
             </button>
-            <Link href={`/product/${product.id}`} className="inline-flex h-8 items-center rounded-md border border-[#24211d] px-3 text-xs font-medium transition-colors hover:bg-[#24211d] hover:text-white">
+            <Link href={productUrl(product)} className="inline-flex h-8 items-center rounded-md border border-[#24211d] px-3 text-xs font-medium transition-colors hover:bg-[#24211d] hover:text-white">
               {lang === "ar" ? "التفاصيل" : "Details"}<ArrowLeft className={`h-4 w-4 ${isRTL ? "mr-1" : "ml-1 rotate-180"}`} />
             </Link>
           </div>

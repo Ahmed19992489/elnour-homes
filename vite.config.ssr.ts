@@ -1,224 +1,58 @@
-import { jsxLocPlugin } from "@builder.io/vite-plugin-jsx-loc";
+// SSR build config — produces dist/server-ssr/entry-server.js, the bundle
+// the Node server renders from at request time (server/_core/vite.ts).
+//
+// NOTE: this is intentionally minimal. It must NOT import
+// vite-plugin-manus-runtime or @builder.io/vite-plugin-jsx-loc — neither
+// is installed, and the previous version of this file was corrupted by a
+// debug-collector plugin that interleaved its own code into it.
 import tailwindcss from "@tailwindcss/vite";
 import react from "@vitejs/plugin-react";
-import fs from "node:fs";
 import path from "node:path";
-import { defineConfig, type Plugin, type ViteDevServer } from "vite";
-import { vitePluginManusRuntime } from "vite-plugin-manus-runtime";
-// =============================================================================
-  {
-// Manus Debug Collector - Vite Plugin
-// Writes browser logs directly to files, trimmed when exceeding size limit
-// =============================================================================
-const PROJECT_ROOT = import.meta.dirname;
-      if (code.includes("jsxDEV") || code.includes("jsx-dev-runtime")) {
-const LOG_DIR = path.join(PROJECT_ROOT, ".manus-logs");
-const MAX_LOG_SIZE_BYTES = 1 * 1024 * 1024; // 1MB per log file
-const TRIM_TARGET_BYTES = Math.floor(MAX_LOG_SIZE_BYTES * 0.6); // Trim to 60% to avoid constant re-trimming
-type LogSource = "browserConsole" | "networkRequests" | "sessionReplay";
-          map: null,
-function ensureLogDir() {
-      }
-if (!fs.existsSync(LOG_DIR)) {
-fs.mkdirSync(LOG_DIR, { recursive: true });
-}
-}
-function trimLogFile(logPath: string, maxSize: number) {
-export default defineConfig({
-try {
-if (!fs.existsSync(logPath) || fs.statSync(logPath).size <= maxSize) {
-return;
-}
-const lines = fs.readFileSync(logPath, "utf-8").split("\n");
-      "@": path.resolve(import.meta.dirname, "client", "src"),
-const keptLines: string[] = [];
-let keptBytes = 0;
-// Keep newest lines (from end) that fit within 60% of maxSize
-  },
-const targetSize = TRIM_TARGET_BYTES;
-for (let i = lines.length - 1; i >= 0; i--) {
-const lineBytes = Buffer.byteLength(`${lines[i]}\n`, "utf-8");
-if (keptBytes + lineBytes > targetSize) break;
-keptLines.unshift(lines[i]);
-keptBytes += lineBytes;
-}
-fs.writeFileSync(logPath, keptLines.join("\n"), "utf-8");
-    },
-} catch {
-/* ignore trim errors */
-}
-}
-function writeToLogFile(source: LogSource, entries: unknown[]) {
-      strict: true,
-if (entries.length === 0) return;
-ensureLogDir();
-  },
-const logPath = path.join(LOG_DIR, `${source}.log`);
-// Format entries with timestamps
+import { defineConfig, type Plugin } from "vite";
 
-const lines = entries.map((entry) => {
-const ts = new Date().toISOString();
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-};
-}
-const plugins = [
-
-react({ jsxRuntime: "automatic", dev: false }),
-tailwindcss(),
-vitePluginManusRuntime(),
 // @vitejs/plugin-react emits jsxDEV calls from react/jsx-dev-runtime in SSR
 // builds even with dev:false; rewrite both the import specifier and the call
 // names so the bundle resolves to the production jsx runtime.
-{
-name: "manus-ssr-jsx-runtime-fix",
-enforce: "post",
-transform(code, id) {
-if (id.includes("dist/server-ssr")) return undefined;
-if (code.includes("jsxDEV") || code.includes("jsx-dev-runtime")) {
-return {
-// If this module already imports the prod jsx runtime (e.g. mixed
-// DEV/prod output), merge: import jsxDEV becomes jsx in the existing
-// specifier, otherwise rewrite the dev-runtime specifier itself.
-code: code
-.replace(/from\s+"react\/jsx-dev-runtime"/g, 'from "react/jsx-runtime"')
-.replace(/jsxDEV/g, "jsx"),
-map: null,
+const jsxRuntimeFix: Plugin = {
+  name: "ssr-jsx-runtime-fix",
+  enforce: "post",
+  transform(code, id) {
+    if (id.includes("dist/server-ssr")) return undefined;
+    if (code.includes("jsxDEV") || code.includes("jsx-dev-runtime")) {
+      return {
+        code: code
+          .replace(/from\s+"react\/jsx-dev-runtime"/g, 'from "react/jsx-runtime"')
+          .replace(/jsxDEV/g, "jsx"),
+        map: null,
+      };
+    }
+    return undefined;
+  },
 };
-}
-return undefined;
-},
-},
-];
-export default defineConfig({
 
-mode: "production",
-plugins,
-resolve: {
-alias: {
-// SSR bundle must use the production jsx runtime — @vitejs/plugin-react
-// emits jsxDEV imports from react/jsx-dev-runtime in SSR builds, but the
-// deployed Node runtime has no dev runtime dependency; the prod jsx
-// runtime is functionally identical for renderToString output.
-"react/jsx-dev-runtime": "react/jsx-runtime",
-"@": path.resolve(import.meta.dirname, "client", "src"),
-"@shared": path.resolve(import.meta.dirname, "shared"),
-"@assets": path.resolve(import.meta.dirname, "attached_assets"),
-},
-},
-envDir: path.resolve(import.meta.dirname),
-root: path.resolve(import.meta.dirname, "client"),
-build: {
-ssr: path.resolve(import.meta.dirname, "client", "src", "entry-server.tsx"),
-outDir: path.resolve(import.meta.dirname, "dist", "server-ssr"),
-emptyOutDir: true,
-rollupOptions: {
-output: { entryFileNames: "entry-server.js" },
-},
-},
-publicDir: path.resolve(import.meta.dirname, "client", "public"),
-server: {
-host: true,
-allowedHosts: [
-".manuspre.computer",
-".manus.computer",
-".manus-asia.computer",
-".manuscomputer.ai",
-".manusvm.computer",
-"localhost",
-"127.0.0.1",
-],
-fs: {
-strict: true,
-deny: ["**/.*"],
-},
-},
+export default defineConfig({
+  mode: "production",
+  plugins: [react({ jsxRuntime: "automatic", dev: false }), tailwindcss(), jsxRuntimeFix],
+  resolve: {
+    alias: {
+      // SSR bundle must use the production jsx runtime — the deployed Node
+      // runtime has no dev runtime dependency; the prod jsx runtime is
+      // functionally identical for renderToString output.
+      "react/jsx-dev-runtime": "react/jsx-runtime",
+      "@": path.resolve(import.meta.dirname, "client", "src"),
+      "@shared": path.resolve(import.meta.dirname, "shared"),
+      "@assets": path.resolve(import.meta.dirname, "attached_assets"),
+    },
+  },
+  envDir: path.resolve(import.meta.dirname),
+  root: path.resolve(import.meta.dirname, "client"),
+  build: {
+    ssr: path.resolve(import.meta.dirname, "client", "src", "entry-server.tsx"),
+    outDir: path.resolve(import.meta.dirname, "dist", "server-ssr"),
+    emptyOutDir: true,
+    rollupOptions: {
+      output: { entryFileNames: "entry-server.js" },
+    },
+  },
+  publicDir: path.resolve(import.meta.dirname, "client", "public"),
 });
-The above content does NOT show the entire file contents. If you need to view any lines of the file which were not shown to complete your task, call this tool again to view those lines.

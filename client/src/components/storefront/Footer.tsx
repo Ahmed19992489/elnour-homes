@@ -1,11 +1,10 @@
 import React from "react";
 import { Link } from "wouter";
-import { Sparkles, Phone, Mail, MapPin, MessageCircle, ShieldCheck, Truck, Clock, Facebook } from "lucide-react";
+import { Sparkles, Phone, Mail, MapPin, MessageCircle, ShieldCheck, Truck, Clock, Facebook, Instagram } from "lucide-react";
 import { useLanguage } from "@/contexts/LanguageContext";
 
-const BOOKING_WHATSAPP = "01041939388";
+const BOOKING_WHATSAPP = "01114323218";
 const AFTERSALES_PHONE = "01118182424";
-const SECONDARY_PHONE = "01114323218";
 const BUSINESS_EMAIL = "info@elnourhomes.com";
 
 export default function Footer() {
@@ -90,13 +89,22 @@ export default function Footer() {
                 <MessageCircle className="h-5 w-5" />
               </a>
               <a
-                href="https://www.facebook.com/Elnour.home"
+                href="https://www.facebook.com/profile.php?id=1279778485472651"
                 target="_blank"
                 rel="noreferrer"
                 className="flex h-10 w-10 items-center justify-center rounded-xl bg-[#2e2a23] text-[#d5af58] hover:bg-[#d5af58] hover:text-[#24211d] transition-all"
                 title="Facebook"
               >
                 <Facebook className="h-5 w-5" />
+              </a>
+              <a
+                href="https://www.instagram.com/elnourforsteel"
+                target="_blank"
+                rel="noreferrer"
+                className="flex h-10 w-10 items-center justify-center rounded-xl bg-[#2e2a23] text-[#d5af58] hover:bg-[#d5af58] hover:text-[#24211d] transition-all"
+                title="Instagram"
+              >
+                <Instagram className="h-5 w-5" />
               </a>
               <a
                 href={`tel:+20${AFTERSALES_PHONE.slice(1)}`}
@@ -158,9 +166,6 @@ export default function Footer() {
                   <span className="block font-semibold text-white">{t("خدمة ما بعد البيع والدعم:", "After-Sales & Support:")}</span>
                   <a href={`tel:+20${AFTERSALES_PHONE.slice(1)}`} className="text-[#d5af58] font-bold dir-ltr block" dir="ltr">
                     +20 {AFTERSALES_PHONE.slice(1, 4)} {AFTERSALES_PHONE.slice(4, 7)} {AFTERSALES_PHONE.slice(7)}
-                  </a>
-                  <a href={`tel:+20${SECONDARY_PHONE.slice(1)}`} className="text-[#d5af58]/80 hover:text-[#d5af58] font-semibold dir-ltr block text-xs mt-0.5" dir="ltr">
-                    +20 {SECONDARY_PHONE.slice(1, 4)} {SECONDARY_PHONE.slice(4, 7)} {SECONDARY_PHONE.slice(7)}
                   </a>
                 </div>
               </li>

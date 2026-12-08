@@ -1,6 +1,6 @@
 import React from "react";
 import ReactDOM from "react-dom/client";
-import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
+import { QueryClient, QueryClientProvider, hydrate } from "@tanstack/react-query";
 import { httpBatchLink } from "@trpc/client";
 import superjson from "superjson";
 import { COOKIE_NAME } from "@shared/const";
@@ -49,7 +49,28 @@ const trpcClient = trpc.createClient({
   ],
 });
 
-ReactDOM.createRoot(document.getElementById("root")!).render(
+// State prefetched on the server (see entry-server.tsx) is embedded by the
+// template as window.__RQ_STATE__ (superjson, so Dates survive). Hydrate
+// the cache from it so the first paint reuses the server data instead of
+// refetching.
+declare global {
+  interface Window {
+    __RQ_STATE__?: string;
+  }
+}
+if (typeof window !== "undefined" && window.__RQ_STATE__) {
+  try {
+    hydrate(queryClient, superjson.parse(window.__RQ_STATE__));
+  } catch {
+    // Corrupt / stale state: fall back to fresh client-side fetching.
+  }
+  delete window.__RQ_STATE__;
+}
+
+// hydrateRoot: the server already rendered this page (SSR), so React
+// attaches to the existing HTML instead of rendering from scratch.
+ReactDOM.hydrateRoot(
+  document.getElementById("root")!,
   <React.StrictMode>
     <trpc.Provider client={trpcClient} queryClient={queryClient}>
       <QueryClientProvider client={queryClient}>
