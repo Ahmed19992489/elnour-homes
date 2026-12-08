@@ -116,12 +116,12 @@ export default function AdminSettings() {
             <div className="space-y-2">
               <Label className="flex items-center gap-2">
                 <MessageCircle className="h-4 w-4 text-green-600" />
-                رقم واتساب الحجز والطلبات (الافتراضي: 01041939388)
+                رقم واتساب الحجز والطلبات (الافتراضي: 01114323218)
               </Label>
               <Input
                 value={whatsappNumber}
                 onChange={(e) => setWhatsappNumber(e.target.value)}
-                placeholder="01041939388"
+                placeholder="01114323218"
                 dir="ltr"
               />
               <p className="text-xs text-muted-foreground">الرقم المخصص لاستقبال حجوزات وطلبات العملاء عبر واتساب (صيغة: 0XXXXXXXXXX)</p>

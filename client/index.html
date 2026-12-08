@@ -3,101 +3,29 @@
   <head>
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=5.0" />
-    <title>Elnour Home | النور هوم - أثاث وديكور وحلول معدنية</title>
-    <meta name="description" content="Elnour Home (النور هوم) - علامة مصرية متخصصة في تصميم وتصنيع الأثاث الفاخر، الديكورات الجدارية، والحلول المعدنية العصرية للمنازل والمشروعات." />
-    <meta name="keywords" content="النور هوم, Elnour Home, أثاث استيل, ديكور منزلي, كونسول استيل, ترابيزات استيل, أثاث مصري, steel furniture, home decor, مصر" />
-    <meta name="author" content="Elnour Home" />
-    <link rel="canonical" href="https://elnourhomes.com/" />
     <link rel="icon" type="image/svg+xml" href="/favicon.svg" />
     <link rel="alternate icon" href="/favicon.ico" />
 
-    <!-- GEO Tags -->
-    <meta name="geo.region" content="EG" />
-    <meta name="geo.placename" content="Egypt" />
-    <meta name="geo.position" content="30.0444;31.2357" />
-    <meta name="ICBM" content="30.0444, 31.2357" />
+    <!-- GEO Tags (factory: Alexandria) -->
+    <meta name="geo.region" content="EG-ALX" />
+    <meta name="geo.placename" content="Alexandria, Egypt" />
+    <meta name="geo.position" content="31.2001;29.9187" />
+    <meta name="ICBM" content="31.2001, 29.9187" />
 
-    <!-- Language alternates -->
-    <link rel="alternate" hreflang="ar" href="https://elnourhomes.com/" />
-    <link rel="alternate" hreflang="en" href="https://elnourhomes.com/" />
-    <link rel="alternate" hreflang="x-default" href="https://elnourhomes.com/" />
-
-    <!-- Open Graph -->
-    <meta property="og:type" content="website" />
-    <meta property="og:site_name" content="Elnour Home - النور هوم" />
-    <meta property="og:title" content="Elnour Home | النور هوم - أثاث وديكور وحلول معدنية" />
-    <meta property="og:description" content="علامة مصرية متخصصة في تصميم وتصنيع الأثاث والديكور والحلول المعدنية للمنازل والمشروعات." />
-    <meta property="og:url" content="https://elnourhomes.com/" />
-    <meta property="og:image" content="https://elnourhomes.com/logo.png" />
-    <meta property="og:locale" content="ar_EG" />
-    <meta property="og:locale:alternate" content="en_US" />
-
-    <!-- Twitter Card -->
-    <meta name="twitter:card" content="summary_large_image" />
-    <meta name="twitter:title" content="Elnour Home | النور هوم" />
-    <meta name="twitter:description" content="أثاث وديكور وحلول معدنية فاخرة - توصيل لكل المحافظات" />
-    <meta name="twitter:image" content="https://elnourhomes.com/logo.png" />
-
-    <!-- JSON-LD Structured Data -->
-    <script type="application/ld+json">
-    {
-      "@context": "https://schema.org",
-      "@type": "FurnitureStore",
-      "name": "Elnour Home - النور هوم",
-      "alternateName": "النور هوم",
-      "url": "https://elnourhomes.com",
-      "logo": "https://elnourhomes.com/logo.png",
-      "image": "https://elnourhomes.com/logo.png",
-      "description": "علامة مصرية متخصصة في تصميم وتصنيع الأثاث الفاخر والديكورات الجدارية والحلول المعدنية العصرية",
-      "telephone": ["+201118182424", "+201114323218"],
-      "address": {
-        "@type": "PostalAddress",
-        "addressCountry": "EG",
-        "addressRegion": "مصر"
-      },
-      "geo": {
-        "@type": "GeoCoordinates",
-        "latitude": 30.0444,
-        "longitude": 31.2357
-      },
-      "priceRange": "$$",
-      "currenciesAccepted": "EGP",
-      "paymentAccepted": "Cash, InstaPay, E-Wallet",
-      "openingHours": "Mo-Sa 09:00-22:00",
-      "sameAs": [
-        "https://www.facebook.com/elnourhome"
-      ],
-      "areaServed": {
-        "@type": "Country",
-        "name": "Egypt"
-      },
-      "hasOfferCatalog": {
-        "@type": "OfferCatalog",
-        "name": "منتجات النور هوم",
-        "itemListElement": [
-          {
-            "@type": "OfferCatalog",
-            "name": "كونسولات استيل"
-          },
-          {
-            "@type": "OfferCatalog",
-            "name": "ترابيزات"
-          },
-          {
-            "@type": "OfferCatalog",
-            "name": "ديكورات جدارية"
-          }
-        ]
-      }
-    }
-    </script>
+    <!--
+      Page-specific <head> (title, description, canonical, OG/Twitter,
+      JSON-LD) is injected here by the server at request time (SSR) —
+      see client/src/ssr/prefetch.ts and server/_core/vite.ts.
+      The client-side UpdateHead calls keep the same values after hydration.
+    -->
+    <!--app-head-->
 
     <link rel="preconnect" href="https://fonts.googleapis.com" />
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
     <link href="https://fonts.googleapis.com/css2?family=Cairo:wght@300;400;500;600;700;800;900&family=Plus+Jakarta+Sans:wght@400;500;600;700;800&display=swap" rel="stylesheet" />
   </head>
   <body class="min-h-screen bg-[#faf8f5] text-[#24211d] antialiased selection:bg-[#d5af58] selection:text-[#24211d]">
-    <div id="root"></div>
+    <div id="root"><!--app-html--></div>
     <script type="module" src="/src/main.tsx"></script>
   </body>
 </html>

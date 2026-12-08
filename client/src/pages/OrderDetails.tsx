@@ -1,4 +1,5 @@
 import React, { useEffect, useRef, useState } from "react";
+import { productUrl } from "@shared/productUtils";
 import { Link, useParams } from "wouter";
 import { startLogin } from "@/const";
 import { useAuth } from "@/_core/hooks/useAuth";
@@ -361,7 +362,8 @@ export default function OrderDetails() {
                       {order.selectedSize ? <p><span className="text-muted-foreground">{t("المقاس المختار:", "Selected size:")}</span> <strong>{order.selectedSize}</strong></p> : null}
                       {order.selectedColor ? <p><span className="text-muted-foreground">{t("اللون المختار:", "Selected colour:")}</span> <strong>{order.selectedColor}</strong></p> : null}
                     </div>
-                    {product ? <Link href={`/product/${product.id}`} className="mt-4 inline-block text-sm font-semibold text-[#8e6924] hover:underline">{t("عرض صفحة المنتج", "View product page")}</Link> : null}
+                    {product ? <Link href={productUrl(product)} className="mt-4 inline-block text-sm font-semibold text-[#8e6924] hover:underline">{t("عرض صفحة المنتج", "View product page")}</Link> : null}
+                    {order.status === "delivered" && product ? <Link href={`${productUrl(product)}#reviews`} className="mt-4 mr-3 inline-block rounded-md bg-[#24211d] px-3 py-1.5 text-sm font-semibold text-white hover:bg-[#ad842f]">{t("قيّم طلبك", "Rate your order")}</Link> : null}
                   </div>
                 </div>
                 {order.message ? <div className="mt-5 rounded-lg bg-stone-50 p-3 text-sm"><span className="font-semibold">{t("ملاحظتك:", "Your note:")}</span> {order.message}</div> : null}

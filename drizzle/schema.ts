@@ -33,6 +33,7 @@ export const products = pgTable("products", {
   id: serial("id").primaryKey(),
   name: varchar("name", { length: 255 }).notNull(),
   nameAr: varchar("name_ar", { length: 255 }).notNull(),
+  slug: varchar("slug", { length: 150 }),
   description: text("description"),
   descriptionAr: text("description_ar"),
   price: varchar("price", { length: 50 }).notNull(),

@@ -2,7 +2,7 @@ import { trpc } from "@/lib/trpc";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
 import { Loader2, Tag, Copy, Check, Clock, Gift } from "lucide-react";
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { toast } from "sonner";
 import { Link } from "wouter";
 import { useLanguage } from "@/contexts/LanguageContext";
@@ -13,10 +13,10 @@ import { UpdateHead } from "@/components/UpdateHead";
 function Countdown({ targetAt }: { targetAt: number }) {
   const { lang } = useLanguage();
   const [now, setNow] = useState(Date.now());
-  useState(() => {
+  useEffect(() => {
     const t = setInterval(() => setNow(Date.now()), 1000);
     return () => clearInterval(t);
-  });
+  }, []);
   const diff = targetAt - now;
   if (diff <= 0) return null;
   const days = Math.floor(diff / 86400000);
@@ -73,12 +73,18 @@ export default function OffersPage() {
         {isLoading ? (
           <div className="flex min-h-[40vh] items-center justify-center"><Loader2 className="h-8 w-8 animate-spin text-muted-foreground" /></div>
         ) : !coupons || coupons.length === 0 ? (
-          <div className="flex min-h-[40vh] flex-col items-center justify-center gap-4 text-center">
-            <Tag className="h-14 w-14 text-[#d9d1c0]" />
-            <p className="text-lg font-bold text-muted-foreground">{lang === "ar" ? "لا توجد عروض نشطة حاليًا" : "No active offers at the moment"}</p>
-            <p className="max-w-md text-sm text-muted-foreground">{lang === "ar" ? "تابعنا على صفحاتنا أو اشترك لتصلك أكواد الخصم أولًا بأول." : "Follow us on social media to be the first to know about new discount codes."}</p>
-            <Link href="/products"><Button variant="outline" className="mt-2 border-2 border-[#ad842f] text-[#8b6821]">{lang === "ar" ? "تصفح المنتجات" : "Browse products"}</Button></Link>
-          </div>
+          discountedProducts.length === 0 ? (
+            <div className="flex min-h-[40vh] flex-col items-center justify-center gap-4 text-center">
+              <Tag className="h-14 w-14 text-[#d9d1c0]" />
+              <p className="text-lg font-bold text-muted-foreground">{lang === "ar" ? "لا توجد عروض نشطة حاليًا" : "No active offers at the moment"}</p>
+              <p className="max-w-md text-sm text-muted-foreground">{lang === "ar" ? "تابعنا على صفحاتنا أو اشترك لتصلك أكواد الخصم أولًا بأول." : "Follow us on social media to be the first to know about new discount codes."}</p>
+              <Link href="/products"><Button variant="outline" className="mt-2 border-2 border-[#ad842f] text-[#8b6821]">{lang === "ar" ? "تصفح المنتجات" : "Browse products"}</Button></Link>
+            </div>
+          ) : (
+            <div className="rounded-2xl border border-amber-200 bg-amber-50 px-5 py-4 text-center text-sm text-amber-900">
+              {lang === "ar" ? "لا توجد أكواد خصم نشطة حاليًا — لكن توجد خصومات مباشرة على المنتجات بالأسفل." : "No active discount codes right now — but there are direct discounts on the products below."}
+            </div>
+          )
         ) : (
           <div className="grid gap-5 md:grid-cols-2 lg:grid-cols-3">
             {coupons.map((c) => (

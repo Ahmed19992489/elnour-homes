@@ -1,5 +1,7 @@
-import { useParams, Link } from "wouter";
+import { useParams, Link, useLocation } from "wouter";
 import { trpc } from "@/lib/trpc";
+import { BOOKING_PHONE, productMetaDescription, productPageJsonLd } from "@/lib/seo";
+import { cleanProductDescription, productUrl } from "@shared/productUtils";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
@@ -200,7 +202,8 @@ function isValidEmail(value: string) {
 }
 
 export default function ProductDetail() {
-  const { id } = useParams<{ id?: string }>();
+  const { id, slug } = useParams<{ id?: string; slug?: string }>();
+  const [, setLocation] = useLocation();
   const { lang, t, setLang } = useLanguage();
   const { addItem } = useCart();
   const { isWished, toggle: toggleWishlist } = useWishlist();
@@ -275,18 +278,36 @@ export default function ProductDetail() {
     }
     trackPageview.mutate({
       sessionId,
-      path: `/product/${id}`,
+      path: slug ? `/products/${slug}` : `/product/${id}`,
       referrer: document.referrer || undefined,
       userAgent: navigator.userAgent,
       ...utm,
     });
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [id]);
+  }, [id, slug]);
 
-  const { data: product, isLoading } = trpc.products.byId.useQuery(
+  // Product resolution: /products/:slug (canonical) or legacy /product/:id.
+  const slugQuery = trpc.products.bySlug.useQuery(
+    { slug: slug! },
+    { enabled: !!slug }
+  );
+  const idQuery = trpc.products.byId.useQuery(
     { id: Number(id) },
     { enabled: !!id }
   );
+  const product = slug ? slugQuery.data : idQuery.data;
+  const isLoading = slug ? slugQuery.isLoading : idQuery.isLoading;
+  const pagePath = product ? productUrl(product) : slug ? `/products/${slug}` : `/product/${id}`;
+
+  // Legacy /product/:id visited in the browser -> replace with the slug URL.
+  // (The server answers /product/:id with a 301 before rendering; this is
+  // only for client-side navigations that reach the old route.)
+  useEffect(() => {
+    if (id && product) {
+      const target = productUrl(product);
+      if (target !== `/product/${id}`) setLocation(target, { replace: true });
+    }
+  }, [id, product, setLocation]);
 
   const sqmSetting = trpc.settings.get.useQuery(undefined, {
     staleTime: 60_000,
@@ -304,8 +325,8 @@ export default function ProductDetail() {
   const related = (relatedQuery.data ?? []).filter((p) => p.category === product?.category && String(p.id) !== String(product?.id)).slice(0, 4);
 
   const reviewStatsQuery = trpc.reviews.forProduct.useQuery(
-    { productId: Number(id) },
-    { enabled: !!id, staleTime: 300_000, refetchOnWindowFocus: false },
+    { productId: product?.id ?? 0 },
+    { enabled: !!product?.id, staleTime: 300_000, refetchOnWindowFocus: false },
   );
   const avgRating = reviewStatsQuery.data?.stats?.average;
   const reviewCount = reviewStatsQuery.data?.stats?.count;
@@ -367,53 +388,22 @@ export default function ProductDetail() {
   const finalTotal = useMemo(() => Math.max(0, activeTotal - couponDiscount), [activeTotal, couponDiscount]);
   const directOrderTotal = useMemo(() => Math.max(0, (finalTotal * directQuantity) + shippingAmount), [finalTotal, directQuantity, shippingAmount]);
 
-  const productJsonLd = product ? {
-    "@context": "https://schema.org",
-    "@type": "Product",
-    "name": product.nameAr,
-    "alternateName": product.name || undefined,
-    "description": product.description || undefined,
-    "sku": `ELN-${product.id}`,
-    "category": product.category || undefined,
-    "image": images.map((image) => (image.startsWith("http") ? image : `https://elnourhomes.com${image}`)),
-    "brand": { "@type": "Brand", "name": "Elnour Home" },
-    "additionalProperty": (specs ? Object.entries(specs)
-      .filter(([, value]) => String(value).trim())
-      .map(([key, value]) => ({ "@type": "PropertyValue", "name": key === "material" ? (lang === "ar" ? "المادة" : "Material") : key === "dimensions" ? (lang === "ar" ? "الأبعاد" : "Dimensions") : key === "finish" ? (lang === "ar" ? "التشطيب" : "Finish") : (lang === "ar" ? "العناية" : "Care"), "value": String(value) }))
-      : undefined),
-    "offers": {
-      "@type": "Offer",
-      "price": Number(activeTotal || product.price),
-      "priceCurrency": "EGP",
-      "availability": "https://schema.org/InStock",
-      "seller": { "@type": "Organization", "name": "Elnour Home" },
-    },
-    ...(Number(avgRating) > 0 && Number(reviewCount) > 0
-      ? {
-          aggregateRating: {
-            "@type": "AggregateRating",
-            ratingValue: Number(avgRating),
-            ratingCount: Number(reviewCount),
-            reviewCount: Number(reviewCount),
-            bestRating: 5,
-            worstRating: 1,
-          },
-        }
-      : {}),
-    "breadcrumb": {
-      "@type": "BreadcrumbList",
-      "itemListElement": [
-        { "@type": "ListItem", "position": 1, "name": lang === "ar" ? "الرئيسية" : "Home", "item": "https://elnourhomes.com/" },
-        { "@type": "ListItem", "position": 2, "name": lang === "ar" ? "المنتجات" : "Products", "item": "https://elnourhomes.com/products" },
-        { "@type": "ListItem", "position": 3, "name": product.nameAr },
-      ],
-    },
-  } : null;
+  // Arabic category name for the badge + the breadcrumb (from the same
+  // categories query the header uses — cached, no extra request).
+  const { data: categories } = trpc.categories.active.useQuery();
+  const category = categories?.find((c) => c.slug === product?.category);
+  const productJsonLd = product
+    ? productPageJsonLd(product, {
+        categoryName: category?.nameAr,
+        categorySlug: category?.slug,
+        reviewStats: reviewStatsQuery.data?.stats,
+      })
+    : null;
 
   UpdateHead({
-    title: product ? `${product.nameAr} | Elnour Home` : (lang === "ar" ? "تفاصيل المنتج | Elnour Home" : "Product | Elnour Home"),
-    description: product ? (product.description || "").slice(0, 155) : "",
-    path: `/product/${id}`,
+    title: product ? `${product.nameAr} | النور هوم` : (lang === "ar" ? "تفاصيل المنتج | النور هوم" : "Product | Elnour Home"),
+    description: product ? productMetaDescription(product) : "",
+    path: pagePath,
     jsonLd: productJsonLd,
   });
 
@@ -555,7 +545,7 @@ export default function ProductDetail() {
 
   const handleWhatsApp = () => {
     if (!validateVariantSelection()) return;
-    const phone = "201041939388";
+    const phone = `20${BOOKING_PHONE.slice(1)}`;
     const shippingText = isFreeShipping
       ? (lang === "ar" ? "الشحن: مجاني 🚚" : "Shipping: Free 🚚")
       : (lang === "ar" ? `قيمة الشحن: ${formatPrice(shippingAmount)} ج.م` : `Shipping: ${formatPrice(shippingAmount)} EGP`);
@@ -724,7 +714,7 @@ export default function ProductDetail() {
           <div className="space-y-5">
             <div>
               <div className="flex items-center gap-2 mb-2 flex-wrap">
-                <Badge variant="secondary" className="bg-amber-50 text-[#8b6821] border border-amber-200">{product.category}</Badge>
+                <Badge variant="secondary" className="bg-amber-50 text-[#8b6821] border border-amber-200">{category?.nameAr || product.category}</Badge>
                 {product.featured ? <Badge className="bg-[#24211d] text-[#e3c97d]">مميز</Badge> : null}
                 {hasDiscount && !isPerMeter ? (
                   <Badge className="bg-red-600 text-white font-bold hover:bg-red-700">
@@ -788,7 +778,7 @@ export default function ProductDetail() {
             </div>
 
             {product.description && (
-              <p className="text-sm text-muted-foreground leading-relaxed">{product.description}</p>
+              <p className="text-sm text-muted-foreground leading-relaxed">{cleanProductDescription(product.description)}</p>
             )}
 
             {/* 1. Size Options (3 Sizes) */}
@@ -1442,15 +1432,15 @@ export default function ProductDetail() {
                 <Phone className="h-4 w-4 text-[#ad842f]" />
                 <span>{lang === "ar" ? "خدمة ما بعد البيع والدعم: 01118182424" : "After-Sales & Support: 01118182424"}</span>
               </a>
-              <a href="https://wa.me/201041939388" target="_blank" rel="noreferrer" className="flex items-center gap-2 text-emerald-600 hover:text-emerald-700 font-bold transition-colors">
+              <a href={`https://wa.me/20${BOOKING_PHONE.slice(1)}`} target="_blank" rel="noreferrer" className="flex items-center gap-2 text-emerald-600 hover:text-emerald-700 font-bold transition-colors">
                 <MessageCircle className="h-4 w-4 text-[#25d366]" />
-                <span>{lang === "ar" ? "واتساب الحجز والطلبات: 01041939388" : "Booking WhatsApp: 01041939388"}</span>
+                <span>{lang === "ar" ? "واتساب الحجز والطلبات: 01114323218" : "Booking WhatsApp: 01114323218"}</span>
               </a>
             </div>
           </div>
         </div>
 
-        <ReviewSection productId={Number(id)} title={lang === "ar" ? product.nameAr : product.name} />
+        <div id="reviews" className="scroll-mt-24"><ReviewSection productId={product?.id ?? 0} title={lang === "ar" ? product.nameAr : product.name} /></div>
 
         {/* Product Recommendations */}
         {related.length > 0 && (
@@ -1469,7 +1459,7 @@ export default function ProductDetail() {
                 return (
                   <Link
                     key={p.id}
-                    href={`/product/${p.id}`}
+                    href={productUrl(p)}
                     className="group block rounded-2xl overflow-hidden border border-[#e5e0d4] bg-white hover:shadow-lg transition-all duration-300"
                   >
                     <div className="aspect-square overflow-hidden bg-muted">

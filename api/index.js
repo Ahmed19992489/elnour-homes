@@ -221,6 +221,29 @@ function serializeProductImages(images) {
   return images.map((image) => image.trim()).filter(Boolean).join(", ");
 }
 
+// shared/productUtils.ts
+var LATIN_RE = /[a-z0-9]/i;
+function productLatinName(product) {
+  const name = (product.name || "").trim();
+  if (LATIN_RE.test(name)) return name;
+  const nameAr = (product.nameAr || "").trim();
+  if (LATIN_RE.test(nameAr)) return nameAr;
+  return "";
+}
+function slugifyProductName(latinName) {
+  return latinName.normalize("NFKD").replace(/[\u0300-\u036f]/g, "").toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-+|-+$/g, "").replace(/-{2,}/g, "-");
+}
+function productSlug(product) {
+  const stored = (product.slug || "").trim();
+  if (stored) return stored;
+  const derived = slugifyProductName(productLatinName(product));
+  if (derived) return derived;
+  return product.id != null ? `product-${product.id}` : "product";
+}
+function productUrl(product) {
+  return `/products/${productSlug(product)}`;
+}
+
 // server/routers.ts
 import { z as z2 } from "zod";
 
@@ -257,6 +280,7 @@ var products = pgTable("products", {
   id: serial("id").primaryKey(),
   name: varchar("name", { length: 255 }).notNull(),
   nameAr: varchar("name_ar", { length: 255 }).notNull(),
+  slug: varchar("slug", { length: 150 }),
   description: text("description"),
   descriptionAr: text("description_ar"),
   price: varchar("price", { length: 50 }).notNull(),
@@ -655,6 +679,8 @@ async function ensureProductColumns() {
     await rawSql`ALTER TABLE products ADD COLUMN IF NOT EXISTS original_price VARCHAR(50);`;
     await rawSql`ALTER TABLE products ADD COLUMN IF NOT EXISTS shipping_cost VARCHAR(50) DEFAULT '0';`;
     await rawSql`ALTER TABLE products ADD COLUMN IF NOT EXISTS is_free_shipping BOOLEAN DEFAULT false;`;
+    await rawSql`ALTER TABLE products ADD COLUMN IF NOT EXISTS slug VARCHAR(150);`;
+    await rawSql`CREATE UNIQUE INDEX IF NOT EXISTS products_slug_unique ON products (slug);`;
     await rawSql`ALTER TABLE orders ADD COLUMN IF NOT EXISTS shipping_cost VARCHAR(50) DEFAULT '0';`;
     _productsColumnsChecked = true;
   } catch (err) {
@@ -684,6 +710,13 @@ async function getProductById(id) {
   const db = getDb();
   if (!db) return void 0;
   const result = await db.select().from(products).where(eq(products.id, id)).limit(1);
+  return result.length > 0 ? result[0] : void 0;
+}
+async function getProductBySlug(slug) {
+  await ensureProductColumns();
+  const db = getDb();
+  if (!db) return void 0;
+  const result = await db.select().from(products).where(eq(products.slug, slug)).limit(1);
   return result.length > 0 ? result[0] : void 0;
 }
 async function createProduct(data) {
@@ -1307,7 +1340,7 @@ function getNotificationCopy(order, event) {
   const state = statusCopy[order.status] || statusCopy.new;
   const name = order.customerName || "\u0639\u0645\u064A\u0644\u0646\u0627 \u0627\u0644\u0639\u0632\u064A\u0632";
   const title = event === "customer_cancelled" ? `\u062A\u0645 \u0625\u0644\u063A\u0627\u0621 \u0637\u0644\u0628\u0643 #${order.id}` : `${state.ar} \u2014 \u0637\u0644\u0628 #${order.id}`;
-  const message = event === "customer_cancelled" ? `\u0645\u0631\u062D\u0628\u064B\u0627 ${name}\u060C \u062A\u0645 \u0627\u0633\u062A\u0644\u0627\u0645 \u0637\u0644\u0628 \u0625\u0644\u063A\u0627\u0621 \u0627\u0644\u0637\u0644\u0628 \u0631\u0642\u0645 #${order.id}.` : `\u0645\u0631\u062D\u0628\u064B\u0627 ${name}\u060C ${state.ar}. \u0631\u0642\u0645 \u0627\u0644\u0637\u0644\u0628 #${order.id}${order.productName ? ` \u2014 ${order.productName}` : ""}.`;
+  const message = event === "customer_cancelled" ? `\u0645\u0631\u062D\u0628\u064B\u0627 ${name}\u060C \u062A\u0645 \u0627\u0633\u062A\u0644\u0627\u0645 \u0637\u0644\u0628 \u0625\u0644\u063A\u0627\u0621 \u0627\u0644\u0637\u0644\u0628 \u0631\u0642\u0645 #${order.id}.` : `\u0645\u0631\u062D\u0628\u064B\u0627 ${name}\u060C ${state.ar}. \u0631\u0642\u0645 \u0627\u0644\u0637\u0644\u0628 #${order.id}${order.productName ? ` \u2014 ${order.productName}` : ""}.${order.status === "delivered" ? " \u064A\u0645\u0643\u0646\u0643 \u062A\u0642\u064A\u064A\u0645 \u0627\u0644\u0645\u0646\u062A\u062C \u0645\u0646 \u0635\u0641\u062D\u0629 \u062A\u0641\u0627\u0635\u064A\u0644 \u0627\u0644\u0637\u0644\u0628." : ""}`;
   return { title, message, statusLabel: state.ar };
 }
 async function createOrderInAppNotification(order, event) {
@@ -1350,6 +1383,18 @@ async function notifyOrderCustomer(order, event, options = {}) {
   }
   const origin = process.env.CANONICAL_ORIGIN || "https://elnourhomes.com";
   const orderUrl = `${origin}/account/orders/${order.id}`;
+  let reviewSection = "";
+  let reviewText = "";
+  if (order.status === "delivered" && order.productId) {
+    const product = await getProductById(order.productId).catch(() => void 0);
+    if (product) {
+      const reviewUrl = `${origin}${productUrl(product)}#reviews`;
+      reviewSection = `<p style="margin-top:22px">\u0646\u062A\u0645\u0646\u0649 \u0623\u0646 \u064A\u0639\u062C\u0628\u0643 \u0627\u0644\u0645\u0646\u062A\u062C! <a href="${reviewUrl}" style="color:#9f711b">\u0642\u064A\u0651\u0645 \u0637\u0644\u0628\u0643 \u0648\u0634\u0627\u0631\u0643\u0646\u0627 \u0631\u0623\u064A\u0643</a></p>`;
+      reviewText = `
+
+\u0642\u064A\u0651\u0645 \u0637\u0644\u0628\u0643: ${reviewUrl}`;
+    }
+  }
   const safeName = escapeHtml(order.customerName || "\u0639\u0645\u064A\u0644\u0646\u0627 \u0627\u0644\u0639\u0632\u064A\u0632");
   const safeProduct = escapeHtml(order.productName || "\u0637\u0644\u0628\u0643");
   const html = `
@@ -1362,7 +1407,7 @@ async function notifyOrderCustomer(order, event, options = {}) {
         <p style="margin:0 0 8px"><strong>\u0627\u0644\u0645\u0646\u062A\u062C:</strong> ${safeProduct}</p>
         <p style="margin:0"><strong>\u0627\u0644\u062D\u0627\u0644\u0629 \u0627\u0644\u062D\u0627\u0644\u064A\u0629:</strong> ${escapeHtml(copy.statusLabel)}</p>
       </section>
-      <a href="${orderUrl}" style="display:inline-block;background:#9f711b;color:#fff;text-decoration:none;padding:12px 18px;border-radius:8px">\u0639\u0631\u0636 \u062A\u0641\u0627\u0635\u064A\u0644 \u0627\u0644\u0637\u0644\u0628</a>
+      <a href="${orderUrl}" style="display:inline-block;background:#9f711b;color:#fff;text-decoration:none;padding:12px 18px;border-radius:8px">\u0639\u0631\u0636 \u062A\u0641\u0627\u0635\u064A\u0644 \u0627\u0644\u0637\u0644\u0628</a>${reviewSection}
       <p style="color:#68625a;font-size:12px;margin-top:28px">Elnour Home</p>
     </main>`;
   try {
@@ -1381,7 +1426,7 @@ async function notifyOrderCustomer(order, event, options = {}) {
 
 \u0631\u0642\u0645 \u0627\u0644\u0637\u0644\u0628: #${order.id}
 \u0627\u0644\u062D\u0627\u0644\u0629: ${copy.statusLabel}
-${orderUrl}`
+${orderUrl}${reviewText}`
       })
     });
     const payload = await response.json().catch(() => ({}));
@@ -1508,6 +1553,17 @@ var legacyCategorySlugs = {
 function normalizeCategorySlug(category) {
   return legacyCategorySlugs[category.trim()] || category.trim();
 }
+async function uniqueProductSlug(base, excludeId) {
+  const wanted = base || "product";
+  const all = await getAllProducts();
+  const taken = new Set(
+    all.filter((p) => p.id !== excludeId && p.slug).map((p) => p.slug)
+  );
+  if (!taken.has(wanted)) return wanted;
+  let n = 2;
+  while (taken.has(`${wanted}-${n}`)) n++;
+  return `${wanted}-${n}`;
+}
 function parseProductOptions(value) {
   return (value || "").split(",").map((option) => option.trim()).filter(Boolean);
 }
@@ -1608,6 +1664,12 @@ var appRouter = router({
     byId: publicProcedure.input(z2.object({ id: z2.number() })).query(async ({ input }) => {
       return getProductById(input.id);
     }),
+    bySlug: publicProcedure.input(z2.object({ slug: z2.string().min(1) })).query(async ({ input }) => {
+      const byColumn = await getProductBySlug(input.slug);
+      if (byColumn) return byColumn;
+      const all = await getActiveProducts();
+      return all.find((p) => productSlug(p) === input.slug);
+    }),
     create: adminProcedure.input(z2.object({
       name: z2.string().optional(),
       nameAr: z2.string().min(1, "\u064A\u0631\u062C\u0649 \u0643\u062A\u0627\u0628\u0629 \u0627\u0633\u0645 \u0627\u0644\u0645\u0646\u062A\u062C \u0628\u0627\u0644\u0639\u0631\u0628\u064A"),
@@ -1638,9 +1700,14 @@ var appRouter = router({
         throw new Error("\u0623\u0636\u0641 \u0635\u0648\u0631\u0629 \u0648\u0627\u062D\u062F\u0629 \u0639\u0644\u0649 \u0627\u0644\u0623\u0642\u0644 \u0642\u0628\u0644 \u0646\u0634\u0631 \u0627\u0644\u0645\u0646\u062A\u062C \u0641\u064A \u0627\u0644\u0645\u062A\u062C\u0631");
       }
       const effectiveName = input.name?.trim() || input.nameAr.trim();
+      const baseSlug = slugifyProductName(
+        productLatinName({ name: input.name, nameAr: input.nameAr })
+      );
+      const slug = await uniqueProductSlug(baseSlug);
       await createProduct({
         ...input,
         name: effectiveName,
+        slug,
         category,
         price: String(input.price),
         originalPrice: input.originalPrice !== void 0 && input.originalPrice !== null ? String(input.originalPrice) : null,
@@ -1696,6 +1763,15 @@ var appRouter = router({
       const effectiveImages = updateData.images ?? existingProduct.images;
       if (effectiveStatus === "yes" && !hasProductImage(effectiveImages)) {
         throw new Error("\u0623\u0636\u0641 \u0635\u0648\u0631\u0629 \u0648\u0627\u062D\u062F\u0629 \u0639\u0644\u0649 \u0627\u0644\u0623\u0642\u0644 \u0642\u0628\u0644 \u0646\u0634\u0631 \u0627\u0644\u0645\u0646\u062A\u062C \u0641\u064A \u0627\u0644\u0645\u062A\u062C\u0631");
+      }
+      if (!existingProduct.slug) {
+        const baseSlug = slugifyProductName(
+          productLatinName({
+            name: updateData.name ?? existingProduct.name,
+            nameAr: updateData.nameAr ?? existingProduct.nameAr
+          })
+        );
+        updateData.slug = await uniqueProductSlug(baseSlug, id);
       }
       await updateProduct(id, updateData);
       return { success: true };
@@ -2324,17 +2400,18 @@ var appRouter = router({
   }),
   contactInfo: router({
     get: publicProcedure.query(async () => {
+      const normalizePhone2 = (v, fallback) => !v || v === "01041939388" ? fallback : v;
       const row = await getSiteContentByKey("contact");
       if (!row) {
-        return { facebookUrl: "", instagramUrl: "", telegramUrl: "", whatsappNumber: "01041939388", whatsAppMessage: "", phone: "01118182424" };
+        return { facebookUrl: "", instagramUrl: "", telegramUrl: "", whatsappNumber: "01114323218", whatsAppMessage: "", phone: "01118182424" };
       }
       return {
         facebookUrl: row.titleAr ?? "",
         instagramUrl: row.titleEn ?? "",
         telegramUrl: row.contentAr ?? "",
-        whatsappNumber: row.contentEn || "01041939388",
+        whatsappNumber: normalizePhone2(row.contentEn, "01114323218"),
         whatsAppMessage: row.subtitleAr ?? "",
-        phone: row.subtitleEn || "01118182424"
+        phone: normalizePhone2(row.subtitleEn, "01118182424")
       };
     }),
     update: adminProcedure.input(z2.object({

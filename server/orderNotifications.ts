@@ -1,5 +1,6 @@
 import type { Order } from "../drizzle/schema";
 import * as db from "./db";
+import { productUrl } from "../shared/productUtils";
 import { publishAccountNotification } from "./notificationStream";
 
 type NotificationEvent = "status_changed" | "customer_cancelled";
@@ -28,7 +29,7 @@ export function getNotificationCopy(order: Order, event: NotificationEvent) {
     : `${state.ar} — طلب #${order.id}`;
   const message = event === "customer_cancelled"
     ? `مرحبًا ${name}، تم استلام طلب إلغاء الطلب رقم #${order.id}.`
-    : `مرحبًا ${name}، ${state.ar}. رقم الطلب #${order.id}${order.productName ? ` — ${order.productName}` : ""}.`;
+    : `مرحبًا ${name}، ${state.ar}. رقم الطلب #${order.id}${order.productName ? ` — ${order.productName}` : ""}.${order.status === "delivered" ? " يمكنك تقييم المنتج من صفحة تفاصيل الطلب." : ""}`;
   return { title, message, statusLabel: state.ar };
 }
 
@@ -82,6 +83,17 @@ export async function notifyOrderCustomer(order: Order, event: NotificationEvent
 
   const origin = process.env.CANONICAL_ORIGIN || "https://elnourhomes.com";
   const orderUrl = `${origin}/account/orders/${order.id}`;
+  // Delivered orders: invite the customer to review the product.
+  let reviewSection = "";
+  let reviewText = "";
+  if (order.status === "delivered" && order.productId) {
+    const product = await db.getProductById(order.productId).catch(() => undefined);
+    if (product) {
+      const reviewUrl = `${origin}${productUrl(product)}#reviews`;
+      reviewSection = `<p style="margin-top:22px">نتمنى أن يعجبك المنتج! <a href="${reviewUrl}" style="color:#9f711b">قيّم طلبك وشاركنا رأيك</a></p>`;
+      reviewText = `\n\nقيّم طلبك: ${reviewUrl}`;
+    }
+  }
   const safeName = escapeHtml(order.customerName || "عميلنا العزيز");
   const safeProduct = escapeHtml(order.productName || "طلبك");
   const html = `
@@ -94,7 +106,7 @@ export async function notifyOrderCustomer(order: Order, event: NotificationEvent
         <p style="margin:0 0 8px"><strong>المنتج:</strong> ${safeProduct}</p>
         <p style="margin:0"><strong>الحالة الحالية:</strong> ${escapeHtml(copy.statusLabel)}</p>
       </section>
-      <a href="${orderUrl}" style="display:inline-block;background:#9f711b;color:#fff;text-decoration:none;padding:12px 18px;border-radius:8px">عرض تفاصيل الطلب</a>
+      <a href="${orderUrl}" style="display:inline-block;background:#9f711b;color:#fff;text-decoration:none;padding:12px 18px;border-radius:8px">عرض تفاصيل الطلب</a>${reviewSection}
       <p style="color:#68625a;font-size:12px;margin-top:28px">Elnour Home</p>
     </main>`;
 
@@ -110,7 +122,7 @@ export async function notifyOrderCustomer(order: Order, event: NotificationEvent
         to: [recipient],
         subject: copy.title,
         html,
-        text: `${copy.message}\n\nرقم الطلب: #${order.id}\nالحالة: ${copy.statusLabel}\n${orderUrl}`,
+        text: `${copy.message}\n\nرقم الطلب: #${order.id}\nالحالة: ${copy.statusLabel}\n${orderUrl}${reviewText}`,
       }),
     });
     const payload = await response.json().catch(() => ({})) as { id?: string; message?: string };

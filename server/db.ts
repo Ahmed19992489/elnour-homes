@@ -274,6 +274,8 @@ export async function ensureProductColumns(): Promise<void> {
     await rawSql`ALTER TABLE products ADD COLUMN IF NOT EXISTS original_price VARCHAR(50);`;
     await rawSql`ALTER TABLE products ADD COLUMN IF NOT EXISTS shipping_cost VARCHAR(50) DEFAULT '0';`;
     await rawSql`ALTER TABLE products ADD COLUMN IF NOT EXISTS is_free_shipping BOOLEAN DEFAULT false;`;
+    await rawSql`ALTER TABLE products ADD COLUMN IF NOT EXISTS slug VARCHAR(150);`;
+    await rawSql`CREATE UNIQUE INDEX IF NOT EXISTS products_slug_unique ON products (slug);`;
     await rawSql`ALTER TABLE orders ADD COLUMN IF NOT EXISTS shipping_cost VARCHAR(50) DEFAULT '0';`;
     _productsColumnsChecked = true;
   } catch (err) {
@@ -309,6 +311,14 @@ export async function getProductById(id: number) {
   const db = getDb();
   if (!db) return undefined;
   const result = await db.select().from(products).where(eq(products.id, id)).limit(1);
+  return result.length > 0 ? result[0] : undefined;
+}
+
+export async function getProductBySlug(slug: string) {
+  await ensureProductColumns();
+  const db = getDb();
+  if (!db) return undefined;
+  const result = await db.select().from(products).where(eq(products.slug, slug)).limit(1);
   return result.length > 0 ? result[0] : undefined;
 }
 

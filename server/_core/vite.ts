@@ -4,9 +4,17 @@ import { type Server } from "http";
 import { nanoid } from "nanoid";
 import path from "path";
 import { createServer as createViteServer } from "vite";
+import superjson from "superjson";
 import viteConfig from "../../vite.config";
 import { buildSsrPrefetch } from "./ssrCaller";
 import type { HeadMeta } from "../../client/src/ssr/prefetch";
+
+// Routes that are never server-rendered: account areas, cart/checkout and
+// admin. They are served as the plain SPA shell (the client mounts into
+// #root and renders them), so no user data is ever baked into SSR HTML.
+const SPA_ONLY_PREFIXES = ["/admin", "/account", "/cart", "/checkout", "/wishlist"];
+const isSpaOnly = (pathname: string) =>
+  SPA_ONLY_PREFIXES.some((p) => pathname === p || pathname.startsWith(p + "/"));
 
 // SECURITY: head values may originate from the database (CMS titles, excerpts).
 // Interpolating them into raw HTML bypasses React's auto-escaping, so a stored
@@ -138,7 +146,10 @@ function composeHtml(
   const headTags = buildHeadTags(head, SITE_NAME);
   // escape for safe interpolation inside the script element
   const esc = (s: string) => s.replace(/</g, "\\u003c");
-  const stateScript = `<script>window.__RQ_STATE__ = ${esc(JSON.stringify(dehydratedState))}</script>`;
+  // superjson (not JSON.stringify): the dehydrated cache holds Date objects
+  // (product createdAt/updatedAt, review dates) and the client restores
+  // them with superjson.parse — plain JSON would leave ISO strings behind.
+  const stateScript = `<script>window.__RQ_STATE__ = ${esc(superjson.stringify(dehydratedState))}</script>`;
   // IMPORTANT: replacement values MUST be functions — string-form .replace
   // interprets $$, $&, $`, $' inside content as special patterns ("$$50" →
   // "$50", "$`" splices the whole page into itself). ORDER: inject the state
@@ -185,6 +196,11 @@ export async function setupVite(app: Express, server: Server) {
       // transformIndexHtml is NOT optional: %VITE_*% env replacement + plugins
       // (vite-plugin-manus-runtime, debug collector) break without it.
       template = await vite.transformIndexHtml(url, template);
+      // SPA-only routes (admin/account/cart/checkout/wishlist) are served as
+      // the plain shell — the client mounts and renders them.
+      if (isSpaOnly(req.path)) {
+        return res.status(200).set("Cache-Control", "no-cache").type("html").end(template);
+      }
       // Dev-only blocking CSS so the SSR'd first paint is styled
       template = template.replace(
         "</head>",
@@ -259,6 +275,15 @@ export function serveStatic(app: Express) {
   app.use("*", async (req, res) => {
     try {
       const template = await fs.promises.readFile(prodTemplatePath, "utf-8");
+      // SPA-only routes (admin/account/cart/checkout/wishlist) are served
+      // as the plain shell — the client mounts and renders them.
+      if (isSpaOnly(req.path)) {
+        return res
+          .status(200)
+          .set("Cache-Control", "no-cache")
+          .type("html")
+          .sendFile(prodTemplatePath);
+      }
       // This import must stay DYNAMIC with a runtime-variable path: the SSR
       // bundle only exists after build, and esbuild leaves variable-path
       // imports unbundled.

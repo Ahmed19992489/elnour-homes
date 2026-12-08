@@ -7,6 +7,7 @@ import { systemRouter } from "./_core/systemRouter";
 import { publicProcedure, router, adminProcedure, protectedProcedure } from "./_core/trpc";
 import { TRPCError } from "@trpc/server";
 import { hasProductImage, parseProductImages, serializeProductImages } from "../client/src/lib/productImages";
+import { productLatinName, productSlug, slugifyProductName } from "../shared/productUtils";
 import { z } from "zod";
 import * as db from "./db";
 import * as orderNotifications from "./orderNotifications";
@@ -34,6 +35,23 @@ const legacyCategorySlugs: Record<string, string> = {
 
 function normalizeCategorySlug(category: string) {
   return legacyCategorySlugs[category.trim()] || category.trim();
+}
+
+/**
+ * Unique stored slug for a product. The first product with a given base
+ * slug keeps it bare; later collisions get -2, -3, … in id order.
+ * A stored slug never changes afterwards, so product URLs stay stable.
+ */
+async function uniqueProductSlug(base: string, excludeId?: number): Promise<string> {
+  const wanted = base || "product";
+  const all = await db.getAllProducts();
+  const taken = new Set(
+    all.filter((p) => p.id !== excludeId && p.slug).map((p) => p.slug as string)
+  );
+  if (!taken.has(wanted)) return wanted;
+  let n = 2;
+  while (taken.has(`${wanted}-${n}`)) n++;
+  return `${wanted}-${n}`;
 }
 
 function parseProductOptions(value?: string | null) {
@@ -177,6 +195,16 @@ export const appRouter = router({
       .query(async ({ input }) => {
         return db.getProductById(input.id);
       }),
+    bySlug: publicProcedure
+      .input(z.object({ slug: z.string().min(1) }))
+      .query(async ({ input }) => {
+        const byColumn = await db.getProductBySlug(input.slug);
+        if (byColumn) return byColumn;
+        // Back-compat: rows whose stored slug is still empty resolve by
+        // the slug derived from their English name.
+        const all = await db.getActiveProducts();
+        return all.find((p) => productSlug(p) === input.slug);
+      }),
     create: adminProcedure
       .input(z.object({
         name: z.string().optional(),
@@ -209,9 +237,14 @@ export const appRouter = router({
           throw new Error("أضف صورة واحدة على الأقل قبل نشر المنتج في المتجر");
         }
         const effectiveName = input.name?.trim() || input.nameAr.trim();
+        const baseSlug = slugifyProductName(
+          productLatinName({ name: input.name, nameAr: input.nameAr })
+        );
+        const slug = await uniqueProductSlug(baseSlug);
         await db.createProduct({
           ...input,
           name: effectiveName,
+          slug,
           category,
           price: String(input.price),
           originalPrice: input.originalPrice !== undefined && input.originalPrice !== null ? String(input.originalPrice) : null,
@@ -269,6 +302,17 @@ export const appRouter = router({
         const effectiveImages = updateData.images ?? existingProduct.images;
         if (effectiveStatus === "yes" && !hasProductImage(effectiveImages)) {
           throw new Error("أضف صورة واحدة على الأقل قبل نشر المنتج في المتجر");
+        }
+        // Stored slugs never change once set (stable URLs); only fill in
+        // the slug for products created before slugs existed.
+        if (!existingProduct.slug) {
+          const baseSlug = slugifyProductName(
+            productLatinName({
+              name: updateData.name ?? existingProduct.name,
+              nameAr: updateData.nameAr ?? existingProduct.nameAr,
+            })
+          );
+          updateData.slug = await uniqueProductSlug(baseSlug, id);
         }
         await db.updateProduct(id, updateData);
         return { success: true };
@@ -1019,17 +1063,21 @@ export const appRouter = router({
 
   contactInfo: router({
     get: publicProcedure.query(async () => {
+      // The old booking number 01041939388 is retired: any stored value
+      // still holding it is normalized to the current official numbers.
+      const normalizePhone = (v: string | null | undefined, fallback: string) =>
+        !v || v === "01041939388" ? fallback : v;
       const row = await db.getSiteContentByKey("contact");
       if (!row) {
-        return { facebookUrl: "", instagramUrl: "", telegramUrl: "", whatsappNumber: "01041939388", whatsAppMessage: "", phone: "01118182424" };
+        return { facebookUrl: "", instagramUrl: "", telegramUrl: "", whatsappNumber: "01114323218", whatsAppMessage: "", phone: "01118182424" };
       }
       return {
         facebookUrl: row.titleAr ?? "",
         instagramUrl: row.titleEn ?? "",
         telegramUrl: row.contentAr ?? "",
-        whatsappNumber: row.contentEn || "01041939388",
+        whatsappNumber: normalizePhone(row.contentEn, "01114323218"),
         whatsAppMessage: row.subtitleAr ?? "",
-        phone: row.subtitleEn || "01118182424",
+        phone: normalizePhone(row.subtitleEn, "01118182424"),
       };
     }),
     update: adminProcedure
