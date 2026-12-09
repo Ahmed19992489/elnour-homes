@@ -13,6 +13,7 @@ import * as db from "./db";
 import * as orderNotifications from "./orderNotifications";
 import { notifyOwner } from "./_core/notification";
 import { computeCartItemPrice, isOptionAvailable, parseJsonOptions } from "../shared/cartPricing";
+import { normalizeEgyptianPhone } from "../shared/phone";
 
 const couponReasons = {
   invalidCode: "رمز الكوبون غير صحيح",
@@ -397,6 +398,9 @@ export const appRouter = router({
         referralCode: z.string().trim().max(32).optional(),
       }))
       .mutation(async ({ ctx, input }) => {
+        // Store the phone in 11-digit local form (01XXXXXXXXX) so admin and
+        // WhatsApp flows always see the same canonical number.
+        const customerPhone = normalizeEgyptianPhone(input.customerPhone) ?? input.customerPhone.trim();
         const product = input.productId ? await db.getProductById(input.productId) : undefined;
         if (input.productId && !product) throw new Error("المنتج غير متاح حاليًا");
 
@@ -473,6 +477,7 @@ export const appRouter = router({
         const baseOrderAmount = input.orderValue ?? (Number(product?.price || input.productPrice || 0) + effectiveShipping);
         const orderResult = await db.createOrder({
           ...restInput,
+          customerPhone,
           productName: product?.nameAr ?? input.productName,
           productPrice: product ? String(product.price) : (input.productPrice ? String(input.productPrice) : undefined),
           shippingCost: String(effectiveShipping),
@@ -489,7 +494,7 @@ export const appRouter = router({
         try {
           const orderDetails = [
             `العميل: ${input.customerName}`,
-            `الهاتف: ${input.customerPhone}`,
+            `الهاتف: ${customerPhone}`,
             input.customerAddress ? `العنوان: ${input.customerAddress}` : "",
             input.productName ? `المنتج: ${input.productName}` : "",
             input.productPrice ? `السعر: ${input.productPrice} ج.م` : "",
@@ -560,6 +565,8 @@ export const appRouter = router({
         userAgent: z.string().optional(),
       }))
       .mutation(async ({ ctx, input }) => {
+        // Store the phone in 11-digit local form (01XXXXXXXXX), same as orders.create.
+        const customerPhone = normalizeEgyptianPhone(input.customerPhone) ?? input.customerPhone.trim();
         // 1. Load & validate every product, compute line totals
         const items = await Promise.all(
           input.items.map(async (item, index) => {
@@ -640,7 +647,7 @@ export const appRouter = router({
         // 4. Create the order
         const orderResult = await db.createOrder({
           customerName: input.customerName,
-          customerPhone: input.customerPhone,
+          customerPhone,
           customerEmail: input.customerEmail,
           customerAddress: input.customerAddress || undefined,
           productId: items[0].product.id,
@@ -673,7 +680,7 @@ export const appRouter = router({
           const orderDetails = [
             `طلب سلة مشتريات — ${items.length} صنف`,
             `العميل: ${input.customerName}`,
-            `الهاتف: ${input.customerPhone}`,
+            `الهاتف: ${customerPhone}`,
             input.customerAddress ? `العنوان: ${input.customerAddress}` : "",
             ...items.map((i) => `• ${i.product.nameAr} | ${i.selectedSize || "—"} | ${i.selectedColor || "—"} | ×${i.quantity} | ${i.lineTotal} ج.م`),
             totalShipping > 0 ? `الشحن: ${totalShipping} ج.م` : "الشحن: مجاني",

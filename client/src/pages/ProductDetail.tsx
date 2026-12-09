@@ -2,6 +2,7 @@ import { useParams, Link, useLocation } from "wouter";
 import { trpc } from "@/lib/trpc";
 import { BOOKING_PHONE, productMetaDescription, productPageJsonLd } from "@/lib/seo";
 import { cleanProductDescription, productUrl } from "@shared/productUtils";
+import { normalizeEgyptianPhone } from "@shared/phone";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
@@ -493,8 +494,8 @@ export default function ProductDetail() {
     }
     setEmailError("");
 
-    const cleanPhone = orderForm.customerPhone.trim().replace(/\s+/g, "");
-    if (!/^(01|\+?20|20)?1[0125][0-9]{8}$/.test(cleanPhone)) {
+    const normalizedPhone = normalizeEgyptianPhone(orderForm.customerPhone);
+    if (!normalizedPhone) {
       toast.error(lang === "ar" ? "يرجى إدخال رقم هاتف مصري صحيح يبدأ بـ 01" : "Please enter a valid Egyptian phone number starting with 01");
       return;
     }
@@ -515,7 +516,7 @@ export default function ProductDetail() {
 
     createOrder.mutate({
       customerName: orderForm.customerName.trim(),
-      customerPhone: cleanPhone,
+      customerPhone: normalizedPhone,
       customerEmail,
       customerAddress: orderForm.customerAddress.trim() || undefined,
       shippingCost: shippingAmount,
