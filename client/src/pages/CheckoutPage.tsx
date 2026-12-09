@@ -12,6 +12,7 @@ import { useCart } from "@/contexts/CartContext";
 import { useAuth } from "@/_core/hooks/useAuth";
 import { cartTotals } from "@/lib/cart";
 import { trpc } from "@/lib/trpc";
+import { normalizeEgyptianPhone } from "@shared/phone";
 import PublicLayout from "@/components/storefront/PublicLayout";
 
 function formatPrice(price: number) {
@@ -151,7 +152,8 @@ export default function CheckoutPage() {
       toast.error(lang === "ar" ? "يرجى إدخال الاسم" : "Please enter your name");
       return;
     }
-    if (!/^(01|\+?20|20)?1[0125][0-9]{8}$/.test(form.customerPhone.trim().replace(/\s+/g, ""))) {
+    const normalizedPhone = normalizeEgyptianPhone(form.customerPhone);
+    if (!normalizedPhone) {
       toast.error(lang === "ar" ? "يرجى إدخال رقم هاتف مصري صحيح يبدأ بـ 01" : "Please enter a valid Egyptian phone number starting with 01");
       return;
     }
@@ -171,7 +173,7 @@ export default function CheckoutPage() {
 
     createCartOrder.mutate({
       customerName: form.customerName.trim(),
-      customerPhone: form.customerPhone.trim(),
+      customerPhone: normalizedPhone,
       customerEmail: form.customerEmail.trim() || undefined,
       customerAddress: form.customerAddress.trim() || undefined,
       message: [
