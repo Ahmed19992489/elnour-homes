@@ -19,6 +19,8 @@ vi.mock("@/const", () => ({ startLogin: vi.fn() }));
 vi.mock("wouter", () => ({
   Link: ({ href, children, ...props }: { href: string; children: ReactNode }) => <a href={href} {...props}>{children}</a>,
   useLocation: () => ["/", setLocation],
+  // The header search box syncs from ?q= via useSearch; no query in this test.
+  useSearch: () => "",
 }));
 
 vi.mock("@/lib/trpc", () => ({

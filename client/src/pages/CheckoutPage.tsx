@@ -38,8 +38,11 @@ export default function CheckoutPage() {
     message: "",
   });
 
+  // Auto-fill customer info if logged in — customers only. An admin
+  // (manager) browsing the store must NOT have their own name/phone
+  // pre-filled into a customer order form.
   useEffect(() => {
-    if (user) {
+    if (user && user.role !== "admin") {
       setForm((prev) => ({
         customerName: prev.customerName || user.name || "",
         customerPhone: prev.customerPhone || user.phone || "",

@@ -11,7 +11,7 @@ import { useCart } from "@/contexts/CartContext";
 import { useWishlist } from "@/contexts/WishlistContext";
 import { cartTotals } from "@/lib/cart";
 import React, { useEffect, useMemo, useState } from "react";
-import { Link, useLocation } from "wouter";
+import { Link, useLocation, useSearch } from "wouter";
 import CustomerAuthDialog from "./CustomerAuthDialog";
 
 const DEFAULT_WHATSAPP = "01114323218";
@@ -53,6 +53,7 @@ export default function PublicLayout({ children }: { children: React.ReactNode }
   const { lang, isRTL, setLang } = useLanguage();
   const { user, loading, logout } = useAuth();
   const [location, setLocation] = useLocation();
+  const search = useSearch();
   const cartCtx = useCart();
   const cartCount = cartTotals(cartCtx.items).itemCount;
   const wishlistCtx = useWishlist();
@@ -92,6 +93,14 @@ export default function PublicLayout({ children }: { children: React.ReactNode }
   const whatsAppMessage = contact?.whatsAppMessage ?? DEFAULT_WHATSAPP_MESSAGE;
   const WHATSAPP_LINK = buildWhatsAppLink(whatsappNumber, whatsAppMessage);
   const FACEBOOK_LINK = contact?.facebookUrl || DEFAULT_FACEBOOK;
+
+  // The header search box follows ?q= in the URL: landing on /products?q=…
+  // (shared link, or after submitting the search) shows the query and its
+  // suggestions instead of an empty box. Typing never changes the URL, so
+  // this effect never fights the user's keystrokes.
+  useEffect(() => {
+    setSearchQuery(new URLSearchParams(search).get("q") ?? "");
+  }, [search]);
 
   useEffect(() => {
     trackPageview.mutate(getTrackingInput(location));
