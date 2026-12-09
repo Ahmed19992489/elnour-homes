@@ -1,4 +1,4 @@
-import { and, desc, eq, gt, gte, lte, inArray, lt, sql } from "drizzle-orm";
+import { and, desc, eq, gt, gte, lte, inArray, isNull, lt, sql } from "drizzle-orm";
 import type { SQL } from "drizzle-orm";
 import { drizzle } from "drizzle-orm/neon-http";
 import { neon } from "@neondatabase/serverless";
@@ -37,6 +37,7 @@ import type {
   InsertUploadedMedia,
 } from "../drizzle/schema";
 import { ENV } from "./_core/env";
+import { normalizeEgyptianPhone } from "../shared/phone";
 
 let _db: ReturnType<typeof drizzle> | null = null;
 
@@ -545,6 +546,51 @@ export async function updateOrderUserId(orderId: number, userId: number) {
   const db = getDb();
   if (!db) throw new Error("Database not available");
   await db.update(orders).set({ userId }).where(eq(orders.id, orderId));
+}
+
+/**
+ * Find a customer account by phone. The phone is the customer identity in
+ * this system (login is phone-based), so guest orders can be linked to the
+ * account that owns the number. The lookup uses the canonical 11-digit
+ * local form, so "+201012345678" and "01012345678" resolve to the same user.
+ */
+export async function findUserByCanonicalPhone(canonicalPhone: string) {
+  const db = getDb();
+  if (!db) return undefined;
+  // Fast path: login openIds are built from the canonical phone.
+  const byOpenId = await getUserByOpenId(`cust-${canonicalPhone}`);
+  if (byOpenId) return byOpenId;
+  // Fallback for accounts created before phone canonicalization: compare
+  // the normalized form of each stored phone.
+  const rows = await db
+    .select({ id: users.id, phone: users.phone })
+    .from(users)
+    .where(sql`${users.phone} IS NOT NULL`)
+    .orderBy(desc(users.id))
+    .limit(1000);
+  const match = rows.find((row) => normalizeEgyptianPhone(row.phone || "") === canonicalPhone);
+  if (!match) return undefined;
+  return getUserById(match.id);
+}
+
+/**
+ * Attach past guest orders to a customer account: any order with no userId
+ * whose phone normalizes to the customer's canonical phone belongs to this
+ * account. Returns how many orders were linked. Used at login, so orders
+ * placed before the customer created (or re-entered) their account show up
+ * in "My Orders".
+ */
+export async function linkGuestOrdersToUser(userId: number, canonicalPhone: string) {
+  const db = getDb();
+  if (!db) return 0;
+  const digits = sql<string>`regexp_replace(${orders.customerPhone}, '[^0-9]', '', 'g')`;
+  const normalized = sql<string>`CASE WHEN ${digits} LIKE '20%' THEN substring(${digits} from 3) WHEN length(${digits}) = 10 AND ${digits} LIKE '1%' THEN '0' || ${digits} ELSE ${digits} END`;
+  const linked = await db
+    .update(orders)
+    .set({ userId })
+    .where(and(isNull(orders.userId), sql`${normalized} = ${canonicalPhone}`))
+    .returning({ id: orders.id });
+  return linked.length;
 }
 
 // ===== GALLERY =====

@@ -21,6 +21,28 @@ export function parseJsonOptions<T>(value: string | null | undefined): T[] {
   }
 }
 
+/**
+ * Whether the product requires the customer to pick a variant (size and/or
+ * colour) before it can be ordered. Mirrors the server-side check in
+ * orders.create / orders.createCart: a product with any configured size or
+ * colour option cannot be ordered without a selection. Quick-add buttons
+ * must send the customer to the product page in that case instead of adding
+ * a variant-less item that the server will reject.
+ */
+export function productHasRequiredVariants(product: {
+  sizes?: string | null;
+  colors?: string | null;
+  sizeOptions?: string | null;
+  colorOptions?: string | null;
+}): boolean {
+  return (
+    splitOptions(product.sizes).length > 0 ||
+    splitOptions(product.colors).length > 0 ||
+    parseJsonOptions(product.sizeOptions).length > 0 ||
+    parseJsonOptions(product.colorOptions).length > 0
+  );
+}
+
 interface SizeOption {
   labelAr?: string;
   labelEn?: string;

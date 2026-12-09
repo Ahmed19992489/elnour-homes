@@ -123,7 +123,10 @@ export const appRouter = router({
         })
       )
       .mutation(async ({ ctx, input }) => {
-        const normalizedPhone = input.phone.replace(/[^\d+]/g, "").trim();
+        // Canonicalize the phone (010... / +20... / 10-digit all map to the
+        // same 11-digit local form) so one person gets one account no matter
+        // how they type the number.
+        const normalizedPhone = normalizeEgyptianPhone(input.phone) ?? input.phone.replace(/[^\d+]/g, "").trim();
         const openId = `cust-${normalizedPhone}`;
         
         let existingUser = await db.getUserByOpenId(openId);
@@ -172,6 +175,17 @@ export const appRouter = router({
           ...cookieOptions,
           maxAge: 30 * 24 * 60 * 60 * 1000,
         });
+
+        // Link past guest orders placed with this phone to the account, so
+        // they show up in "My Orders". Best-effort: login must never fail
+        // because of the backfill.
+        if (existingUser) {
+          try {
+            await db.linkGuestOrdersToUser(existingUser.id, normalizedPhone);
+          } catch (error) {
+            console.warn("[Auth] Failed to link guest orders to account:", error);
+          }
+        }
 
         return {
           success: true,
@@ -401,6 +415,13 @@ export const appRouter = router({
         // Store the phone in 11-digit local form (01XXXXXXXXX) so admin and
         // WhatsApp flows always see the same canonical number.
         const customerPhone = normalizeEgyptianPhone(input.customerPhone) ?? input.customerPhone.trim();
+        // Guest checkout: attach the order to the customer account that owns
+        // this phone, so it shows up in "My Orders".
+        let orderUserId = ctx.user?.id;
+        if (!orderUserId) {
+          const owner = await db.findUserByCanonicalPhone(customerPhone);
+          if (owner) orderUserId = owner.id;
+        }
         const product = input.productId ? await db.getProductById(input.productId) : undefined;
         if (input.productId && !product) throw new Error("المنتج غير متاح حاليًا");
 
@@ -410,11 +431,11 @@ export const appRouter = router({
         const hasSizesConfigured = legacySizes.length > 0 || jsonSizes.length > 0;
         if (hasSizesConfigured) {
           if (!input.selectedSize) {
-            throw new Error("يرجى اختيار مقاس متاح للمنتج");
+            throw new TRPCError({ code: "BAD_REQUEST", message: "يرجى اختيار مقاس متاح للمنتج" });
           }
           if (!isOptionAvailable(product?.sizes, product?.sizeOptions, "labelAr", input.selectedSize) &&
               !isOptionAvailable(product?.sizes, product?.sizeOptions, "labelEn", input.selectedSize)) {
-            throw new Error("يرجى اختيار مقاس متاح للمنتج");
+            throw new TRPCError({ code: "BAD_REQUEST", message: "يرجى اختيار مقاس متاح للمنتج" });
           }
         }
 
@@ -423,11 +444,11 @@ export const appRouter = router({
         const hasColorsConfigured = legacyColors.length > 0 || jsonColors.length > 0;
         if (hasColorsConfigured) {
           if (!input.selectedColor) {
-            throw new Error("يرجى اختيار لون متاح للمنتج");
+            throw new TRPCError({ code: "BAD_REQUEST", message: "يرجى اختيار لون متاح للمنتج" });
           }
           if (!isOptionAvailable((product as any)?.colors, product?.colorOptions, "labelAr", input.selectedColor) &&
               !isOptionAvailable((product as any)?.colors, product?.colorOptions, "labelEn", input.selectedColor)) {
-            throw new Error("يرجى اختيار لون متاح للمنتج");
+            throw new TRPCError({ code: "BAD_REQUEST", message: "يرجى اختيار لون متاح للمنتج" });
           }
         }
 
@@ -481,7 +502,7 @@ export const appRouter = router({
           productName: product?.nameAr ?? input.productName,
           productPrice: product ? String(product.price) : (input.productPrice ? String(input.productPrice) : undefined),
           shippingCost: String(effectiveShipping),
-          userId: ctx.user?.id,
+          userId: orderUserId,
           couponCode: couponApplied.valid ? input.couponCode?.trim().toUpperCase() : undefined,
           discountType: couponApplied.valid ? (couponApplied.discount > 0 ? "percent" : "none") : undefined,
           discountValue: couponApplied.valid ? String(couponApplied.discount) : undefined,
@@ -567,6 +588,13 @@ export const appRouter = router({
       .mutation(async ({ ctx, input }) => {
         // Store the phone in 11-digit local form (01XXXXXXXXX), same as orders.create.
         const customerPhone = normalizeEgyptianPhone(input.customerPhone) ?? input.customerPhone.trim();
+        // Guest checkout: attach the order to the customer account that owns
+        // this phone, so it shows up in "My Orders".
+        let orderUserId = ctx.user?.id;
+        if (!orderUserId) {
+          const owner = await db.findUserByCanonicalPhone(customerPhone);
+          if (owner) orderUserId = owner.id;
+        }
         // 1. Load & validate every product, compute line totals
         const items = await Promise.all(
           input.items.map(async (item, index) => {
@@ -578,11 +606,11 @@ export const appRouter = router({
             const hasSizesConfigured = legacySizes.length > 0 || jsonSizes.length > 0;
             if (hasSizesConfigured) {
               if (!item.selectedSize) {
-                throw new Error(`يرجى اختيار مقاس للمنتج «${product.nameAr}»`);
+                throw new TRPCError({ code: "BAD_REQUEST", message: `يرجى اختيار مقاس للمنتج «${product.nameAr}»` });
               }
               if (!isOptionAvailable(product.sizes, product.sizeOptions, "labelAr", item.selectedSize) &&
                   !isOptionAvailable(product.sizes, product.sizeOptions, "labelEn", item.selectedSize)) {
-                throw new Error(`المقاس المختار غير متاح للمنتج «${product.nameAr}»`);
+                throw new TRPCError({ code: "BAD_REQUEST", message: `المقاس المختار غير متاح للمنتج «${product.nameAr}»` });
               }
             }
 
@@ -591,11 +619,11 @@ export const appRouter = router({
             const hasColorsConfigured = legacyColors.length > 0 || jsonColors.length > 0;
             if (hasColorsConfigured) {
               if (!item.selectedColor) {
-                throw new Error(`يرجى اختيار لون للمنتج «${product.nameAr}»`);
+                throw new TRPCError({ code: "BAD_REQUEST", message: `يرجى اختيار لون للمنتج «${product.nameAr}»` });
               }
               if (!isOptionAvailable((product as any)?.colors, product.colorOptions, "labelAr", item.selectedColor) &&
                   !isOptionAvailable((product as any)?.colors, product.colorOptions, "labelEn", item.selectedColor)) {
-                throw new Error(`اللون المختار غير متاح للمنتج «${product.nameAr}»`);
+                throw new TRPCError({ code: "BAD_REQUEST", message: `اللون المختار غير متاح للمنتج «${product.nameAr}»` });
               }
             }
             const unitPrice = computeCartItemPrice(product, item.selectedSize, item.selectedColor);
@@ -664,7 +692,7 @@ export const appRouter = router({
           totalAfterDiscount: couponApplied.valid
             ? String(Math.max(0, subtotal + totalShipping - couponApplied.discount))
             : String(beforeDiscount + totalShipping),
-          userId: ctx.user?.id,
+          userId: orderUserId,
           utmSource: input.utmSource,
           utmMedium: input.utmMedium,
           utmCampaign: input.utmCampaign,

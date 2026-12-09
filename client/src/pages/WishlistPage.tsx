@@ -1,11 +1,13 @@
 import { trpc } from "@/lib/trpc";
+import { productHasRequiredVariants } from "@shared/cartPricing";
+import { productUrl } from "@shared/productUtils";
 import { useWishlist } from "@/contexts/WishlistContext";
 import { useCart } from "@/contexts/CartContext";
 import { useLanguage } from "@/contexts/LanguageContext";
 import { Button } from "@/components/ui/button";
 import { Loader2, Heart, ShoppingCart, Trash2, PackageOpen } from "lucide-react";
 import { toast } from "sonner";
-import { Link } from "wouter";
+import { Link, useLocation } from "wouter";
 import PublicLayout from "@/components/storefront/PublicLayout";
 import { UpdateHead } from "@/components/UpdateHead";
 import { getPrimaryProductImage } from "@/lib/productImages";
@@ -14,6 +16,7 @@ export default function WishlistPage() {
   const { lang } = useLanguage();
   const { items, toggle, clear } = useWishlist();
   const { addItem } = useCart();
+  const [, navigate] = useLocation();
 
   const ids = items.map((it) => it.productId);
   const { data: products, isLoading } = trpc.products.active.useQuery(undefined, {
@@ -28,8 +31,22 @@ export default function WishlistPage() {
   });
 
   const moveAllToCart = () => {
-    shown.forEach((p) => addItem({ productId: p.id, quantity: 1, unitPrice: Number(p.price || 0) }));
-    toast.success(lang === "ar" ? `تم نقل ${shown.length} منتج إلى السلة — اختر المقاس واللون من صفحة المنتج` : `${shown.length} products added to cart — pick size and colour on the product page`);
+    // Products with a required size/colour cannot be added without a
+    // selection — the server rejects variant-less items. Add only the
+    // simple products and point the customer at the product pages for the
+    // rest.
+    const simple = shown.filter((p) => !productHasRequiredVariants(p));
+    const needsVariant = shown.length - simple.length;
+    simple.forEach((p) => addItem({ productId: p.id, quantity: 1, unitPrice: Number(p.price || 0) }));
+    if (needsVariant > 0) {
+      toast.info(
+        lang === "ar"
+          ? `تم نقل ${simple.length} منتج إلى السلة — و${needsVariant} منتج يحتاج اختيار المقاس واللون من صفحة المنتج`
+          : `${simple.length} products added to cart — ${needsVariant} need a size and colour picked on their product page`,
+      );
+    } else {
+      toast.success(lang === "ar" ? `تم نقل ${shown.length} منتج إلى السلة` : `${shown.length} products added to cart`);
+    }
   };
 
   return (
@@ -82,8 +99,13 @@ export default function WishlistPage() {
                           type="button"
                           aria-label={lang === "ar" ? "أضف إلى السلة" : "Add to cart"}
                           onClick={() => {
+                            if (productHasRequiredVariants(p)) {
+                              toast.info(lang === "ar" ? "اختر المقاس واللون من صفحة المنتج أولاً" : "Pick the size and colour on the product page first");
+                              navigate(productUrl(p));
+                              return;
+                            }
                             addItem({ productId: p.id, quantity: 1, unitPrice: Number(p.price || 0) });
-                            toast.success(lang === "ar" ? `تمت إضافة «${title}» إلى السلة — اختر المقاس واللون من صفحة المنتج` : `“${title}” added — pick size and colour on the product page`);
+                            toast.success(lang === "ar" ? `تمت إضافة «${title}» إلى السلة` : `“${title}” added to your cart`);
                           }}
                           className="inline-flex h-8 items-center rounded-md border border-[#ad842f] px-2 text-[#8b6821] transition-colors hover:bg-[#fdf9ee]"
                         >
