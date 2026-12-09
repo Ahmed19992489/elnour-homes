@@ -1,10 +1,11 @@
 import { useLanguage } from "@/contexts/LanguageContext";
 import { productUrl } from "@shared/productUtils";
+import { productHasRequiredVariants } from "@shared/cartPricing";
 import { useCart } from "@/contexts/CartContext";
 import { useWishlist } from "@/contexts/WishlistContext";
 import { ArrowLeft, Heart, PackageOpen, ShoppingCart } from "lucide-react";
 import { toast } from "sonner";
-import { Link } from "wouter";
+import { Link, useLocation } from "wouter";
 import { trpc } from "@/lib/trpc";
 import { getPrimaryProductImage, parseProductImages } from "@/lib/productImages";
 import { StarRatingDisplay } from "./StarRating";
@@ -18,6 +19,10 @@ type ProductCardProps = {
     price: string;
     originalPrice?: string | null;
     images: string | null;
+    sizes?: string | null;
+    colors?: string | null;
+    sizeOptions?: string | null;
+    colorOptions?: string | null;
   };
   categoryName?: string;
 };
@@ -25,6 +30,7 @@ type ProductCardProps = {
 export default function ProductCard({ product, categoryName }: ProductCardProps) {
   const { lang, isRTL } = useLanguage();
   const { addItem } = useCart();
+  const [, navigate] = useLocation();
   const { isWished, toggle } = useWishlist();
   const wished = isWished(product.id);
 
@@ -88,8 +94,17 @@ export default function ProductCard({ product, categoryName }: ProductCardProps)
               type="button"
               aria-label={lang === "ar" ? "أضف إلى السلة" : "Add to cart"}
               onClick={() => {
+                // Products with a required size/colour cannot be added without
+                // a selection — the server rejects variant-less items. Send
+                // the customer to the product page to pick the variant
+                // instead of adding a broken cart line.
+                if (productHasRequiredVariants(product)) {
+                  toast.info(lang === "ar" ? "اختر المقاس واللون من صفحة المنتج أولاً" : "Pick the size and colour on the product page first");
+                  navigate(productUrl(product));
+                  return;
+                }
                 addItem({ productId: product.id, quantity: 1, unitPrice: Number(product.price || 0) });
-                toast.success(lang === "ar" ? `تمت إضافة «${title}» إلى السلة — اختر المقاس واللون من صفحة المنتج` : `“${title}” added — pick size and colour on the product page`);
+                toast.success(lang === "ar" ? `تمت إضافة «${title}» إلى السلة` : `“${title}” added to your cart`);
               }}
               className="inline-flex h-8 items-center rounded-md border border-[#ad842f] px-2 text-[#8b6821] transition-colors hover:bg-[#fdf9ee]"
             >
