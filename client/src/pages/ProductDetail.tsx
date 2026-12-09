@@ -534,7 +534,7 @@ export default function ProductDetail() {
       productPrice: isPerMeter ? undefined : (sizePriceValue || undefined),
       selectedSize: selectedSize || undefined,
       selectedColor: selectedColor || undefined,
-      couponCode: couponState.valid ? couponCode.trim() : undefined,
+      couponCode: couponState.valid ? couponCode.trim().toUpperCase() : undefined,
       referralCode: referralCodeInput.trim().toUpperCase() || undefined,
       orderValue: calcOrderTotal,
       orderSource: "web",
@@ -1126,6 +1126,48 @@ export default function ProductDetail() {
                             </div>
                           )}
                         </div>
+                      </div>
+
+                      {/* Coupon code — the state, the validate mutation and the
+                          discount line all existed, but the input field and the
+                          validate call were missing, so a coupon could never be
+                          applied from a product page. */}
+                      <div className="rounded-xl border border-border/70 bg-card p-3">
+                        <div className="flex items-center justify-between">
+                          <Label htmlFor="pd-coupon" className="text-xs font-semibold">
+                            <Tag className="me-1 inline h-3.5 w-3.5" />
+                            {lang === "ar" ? "كوبون الخصم" : "Coupon code"}
+                          </Label>
+                          <Button
+                            type="button"
+                            variant="outline"
+                            size="sm"
+                            disabled={!couponCode.trim() || validateCoupon.isPending}
+                            onClick={() => {
+                              setCouponState((s) => ({ ...s, checking: true }));
+                              validateCoupon.mutate({ code: couponCode.trim().toUpperCase(), orderValue: directOrderTotal });
+                            }}
+                          >
+                            {validateCoupon.isPending && <Loader2 className="me-1 h-3.5 w-3.5 animate-spin" />}
+                            {lang === "ar" ? "تطبيق" : "Apply"}
+                          </Button>
+                        </div>
+                        <Input
+                          id="pd-coupon"
+                          className="mt-2"
+                          dir="ltr"
+                          placeholder={lang === "ar" ? "أدخل كود الكوبون" : "Enter coupon code"}
+                          value={couponCode}
+                          onChange={(e) => {
+                            setCouponCode(e.target.value);
+                            if (couponState.valid !== null) setCouponState({ valid: null, discount: 0, message: "", checking: false });
+                          }}
+                        />
+                        {couponState.message && (
+                          <p className={`mt-2 text-xs ${couponState.valid ? "text-green-600" : "text-destructive"}`}>
+                            {couponState.message}
+                          </p>
+                        )}
                       </div>
 
                       {/* Customer Contact Details */}

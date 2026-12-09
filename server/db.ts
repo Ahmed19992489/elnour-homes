@@ -684,7 +684,11 @@ export async function getAllCoupons() {
 export async function getCouponByCode(code: string) {
   const db = getDb();
   if (!db) return undefined;
-  const result = await db.select().from(coupons).where(eq(coupons.code, code.trim())).limit(1);
+  // Case-insensitive: codes are stored uppercase, but customers type them in
+  // any case (and legacy rows may be lowercase). Without the fold, a valid
+  // coupon typed lowercase was rejected as "invalid".
+  const normalized = code.trim().toUpperCase();
+  const result = await db.select().from(coupons).where(sql`upper(${coupons.code}) = ${normalized}`).limit(1);
   return result.length > 0 ? result[0] : undefined;
 }
 
@@ -713,7 +717,10 @@ export async function deleteCoupon(id: number) {
 export async function incrementCouponUsage(code: string) {
   const db = getDb();
   if (!db) throw new Error("Database not available");
-  await db.update(coupons).set({ usedCount: sql<number>`used_count + 1` }).where(eq(coupons.code, code.trim()));
+  // Same case fold as getCouponByCode, otherwise usage of a coupon typed in
+  // lowercase was silently never counted.
+  const normalized = code.trim().toUpperCase();
+  await db.update(coupons).set({ usedCount: sql<number>`used_count + 1` }).where(sql`upper(${coupons.code}) = ${normalized}`);
 }
 
 // ===== PRODUCT REVIEWS =====
