@@ -160,6 +160,10 @@ export default function CheckoutPage() {
       toast.error(lang === "ar" ? "يرجى إدخال رقم هاتف مصري صحيح يبدأ بـ 01" : "Please enter a valid Egyptian phone number starting with 01");
       return;
     }
+    if (!form.customerAddress.trim()) {
+      toast.error(lang === "ar" ? "يرجى إدخال عنوان التوصيل" : "Please enter the delivery address");
+      return;
+    }
     if (form.customerEmail.trim() && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(form.customerEmail.trim())) {
       setEmailError(lang === "ar" ? "يرجى إدخال بريد إلكتروني صحيح" : "Please enter a valid email address");
       return;
@@ -178,7 +182,7 @@ export default function CheckoutPage() {
       customerName: form.customerName.trim(),
       customerPhone: normalizedPhone,
       customerEmail: form.customerEmail.trim() || undefined,
-      customerAddress: form.customerAddress.trim() || undefined,
+      customerAddress: form.customerAddress.trim(),
       message: [
         form.message.trim(),
         `${lang === "ar" ? "طريقة الدفع" : "Payment Method"}: ${paymentLabel}`,
@@ -298,9 +302,11 @@ export default function CheckoutPage() {
               </div>
 
               <div className="space-y-2">
-                <Label htmlFor="c-address">{lang === "ar" ? "العنوان" : "Address"}</Label>
+                <Label htmlFor="c-address">{lang === "ar" ? "العنوان" : "Address"} *</Label>
                 <Input
                   id="c-address"
+                  required
+                  autoComplete="street-address"
                   value={form.customerAddress}
                   onChange={(e) => setField("customerAddress", e.target.value)}
                   placeholder={lang === "ar" ? "المحافظة — المنطقة — الشارع" : "Governorate — area — street"}
