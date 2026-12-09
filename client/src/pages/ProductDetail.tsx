@@ -502,6 +502,11 @@ export default function ProductDetail() {
       return;
     }
 
+    if (!orderForm.customerAddress.trim()) {
+      toast.error(lang === "ar" ? "يرجى إدخال عنوان التوصيل" : "Please enter the delivery address");
+      return;
+    }
+
     if (!validateVariantSelection()) {
       return;
     }
@@ -520,7 +525,7 @@ export default function ProductDetail() {
       customerName: orderForm.customerName.trim(),
       customerPhone: normalizedPhone,
       customerEmail,
-      customerAddress: orderForm.customerAddress.trim() || undefined,
+      customerAddress: orderForm.customerAddress.trim(),
       shippingCost: shippingAmount,
       message: [
         orderForm.message.trim(),

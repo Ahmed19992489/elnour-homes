@@ -415,6 +415,13 @@ export const appRouter = router({
         // Store the phone in 11-digit local form (01XXXXXXXXX) so admin and
         // WhatsApp flows always see the same canonical number.
         const customerPhone = normalizeEgyptianPhone(input.customerPhone) ?? input.customerPhone.trim();
+        // Delivery needs a real address: the orders.customer_address column is
+        // NOT NULL, so reject an empty address with a clear 400 instead of
+        // letting the DB constraint turn it into a 500.
+        const customerAddress = input.customerAddress?.trim();
+        if (!customerAddress) {
+          throw new TRPCError({ code: "BAD_REQUEST", message: "يرجى إدخال عنوان التوصيل" });
+        }
         // Guest checkout: attach the order to the customer account that owns
         // this phone, so it shows up in "My Orders".
         let orderUserId = ctx.user?.id;
@@ -499,6 +506,7 @@ export const appRouter = router({
         const orderResult = await db.createOrder({
           ...restInput,
           customerPhone,
+          customerAddress,
           productName: product?.nameAr ?? input.productName,
           productPrice: product ? String(product.price) : (input.productPrice ? String(input.productPrice) : undefined),
           shippingCost: String(effectiveShipping),
@@ -588,6 +596,13 @@ export const appRouter = router({
       .mutation(async ({ ctx, input }) => {
         // Store the phone in 11-digit local form (01XXXXXXXXX), same as orders.create.
         const customerPhone = normalizeEgyptianPhone(input.customerPhone) ?? input.customerPhone.trim();
+        // Delivery needs a real address: the orders.customer_address column is
+        // NOT NULL, so reject an empty address with a clear 400 instead of
+        // letting the DB constraint turn it into a 500.
+        const customerAddress = input.customerAddress?.trim();
+        if (!customerAddress) {
+          throw new TRPCError({ code: "BAD_REQUEST", message: "يرجى إدخال عنوان التوصيل" });
+        }
         // Guest checkout: attach the order to the customer account that owns
         // this phone, so it shows up in "My Orders".
         let orderUserId = ctx.user?.id;
@@ -677,7 +692,7 @@ export const appRouter = router({
           customerName: input.customerName,
           customerPhone,
           customerEmail: input.customerEmail,
-          customerAddress: input.customerAddress || undefined,
+          customerAddress,
           productId: items[0].product.id,
           productName: itemSummary.join(" | "),
           productPrice: String(Math.max(0, beforeDiscount - couponApplied.discount)),
