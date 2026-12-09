@@ -180,6 +180,9 @@ export async function setupVite(app: Express, server: Server) {
   // DEV SSR catch-all
   app.use("*", async (req, res, next) => {
     const url = req.originalUrl;
+    // NOTE: inside app.use("*") Express strips the matched path, so req.path
+    // is always "/" here — the real pathname must come from originalUrl.
+    const pathname = url.split("?")[0];
     try {
       const clientTemplate = path.resolve(
         import.meta.dirname,
@@ -198,7 +201,7 @@ export async function setupVite(app: Express, server: Server) {
       template = await vite.transformIndexHtml(url, template);
       // SPA-only routes (admin/account/cart/checkout/wishlist) are served as
       // the plain shell — the client mounts and renders them.
-      if (isSpaOnly(req.path)) {
+      if (isSpaOnly(pathname)) {
         return res.status(200).set("Cache-Control", "no-cache").type("html").end(template);
       }
       // Dev-only blocking CSS so the SSR'd first paint is styled
@@ -273,11 +276,14 @@ export function serveStatic(app: Express) {
     "index.html"
   ); // dist/public — the BUILT template
   app.use("*", async (req, res) => {
+    // NOTE: inside app.use("*") Express strips the matched path, so req.path
+    // is always "/" here — the real pathname must come from originalUrl.
+    const pathname = req.originalUrl.split("?")[0];
     try {
       const template = await fs.promises.readFile(prodTemplatePath, "utf-8");
       // SPA-only routes (admin/account/cart/checkout/wishlist) are served
       // as the plain shell — the client mounts and renders them.
-      if (isSpaOnly(req.path)) {
+      if (isSpaOnly(pathname)) {
         return res
           .status(200)
           .set("Cache-Control", "no-cache")

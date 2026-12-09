@@ -12,7 +12,7 @@ import { Label } from "@/components/ui/label";
 import { Slider } from "@/components/ui/slider";
 import { Badge } from "@/components/ui/badge";
 import { useEffect, useMemo, useState } from "react";
-import { Link, useLocation } from "wouter";
+import { Link, useSearch } from "wouter";
 
 export default function CatalogPage() {
   const { lang } = useLanguage();
@@ -23,8 +23,11 @@ export default function CatalogPage() {
   });
   const { data: categories } = trpc.categories.active.useQuery();
   const { data: products, isLoading } = trpc.products.active.useQuery();
-  const [location] = useLocation();
-  const [query, setQuery] = useState(() => new URLSearchParams(location.split("?")[1] || "").get("q") || "");
+  // ?q= comes from wouter's useSearch: useLocation() returns the pathname
+  // only, so parsing the query out of it (the old code) always yielded "" and
+  // the catalog never filtered by the header search.
+  const search = useSearch();
+  const [query, setQuery] = useState(() => new URLSearchParams(search).get("q") || "");
   const [selectedCategory, setSelectedCategory] = useState("all");
   const [maxPrice, setMaxPrice] = useState<number | null>(null);
   const [selectedColors, setSelectedColors] = useState<string[]>([]);
@@ -32,8 +35,8 @@ export default function CatalogPage() {
   const copy = lang === "ar" ? { eyebrow: "الكتالوج", title: "اختر ما يناسب مساحتك", description: "تصفح الفئات، شاهد التفاصيل، وتواصل معنا للطلب أو الاستفسار.", all: "كل المنتجات", search: "ابحث باسم المنتج...", results: "منتج", empty: "لا توجد منتجات مطابقة للبحث أو الفئة المختارة.", categories: "تصفح حسب الفئة", price: "أقل من", priceFilter: "السعر", colors: "اللون", applyFilters: "تطبيق", clearFilters: "مسح الفلاتر", filters: "فلاتر", currency: "ج.م" } : { eyebrow: "CATALOGUE", title: "Find what fits your space", description: "Browse categories, explore product details, and contact us to order or enquire.", all: "All products", search: "Search products...", results: "products", empty: "No products match this search or category.", categories: "Browse by category", price: "Up to", priceFilter: "Price", colors: "Colour", applyFilters: "Apply", clearFilters: "Clear filters", filters: "Filters", currency: "EGP" };
   const categoryMap = useMemo(() => new Map(categories?.map((category) => [category.slug, lang === "ar" ? category.nameAr : category.nameEn])), [categories, lang]);
   useEffect(() => {
-    setQuery(new URLSearchParams(location.split("?")[1] || "").get("q") || "");
-  }, [location]);
+    setQuery(new URLSearchParams(search).get("q") || "");
+  }, [search]);
   const maxProductPrice = useMemo(() => {
     const prices = (products ?? []).map((product) => parseFloat(product.price) || 0).filter(Boolean);
     return prices.length ? Math.max(...prices) : 0;

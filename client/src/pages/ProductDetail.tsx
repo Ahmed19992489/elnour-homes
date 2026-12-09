@@ -255,9 +255,11 @@ export default function ProductDetail() {
     checking: boolean;
   }>({ valid: null, discount: 0, message: "", checking: false });
 
-  // Auto-fill customer info if logged in
+  // Auto-fill customer info if logged in — customers only. An admin
+  // (manager) browsing the store must NOT have their own name/phone
+  // pre-filled into a customer order form.
   useEffect(() => {
-    if (user) {
+    if (user && user.role !== "admin") {
       setOrderForm((prev) => ({
         customerName: prev.customerName || user.name || "",
         customerPhone: prev.customerPhone || user.phone || "",
