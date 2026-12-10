@@ -183,7 +183,11 @@ export const coupons = pgTable("coupons", {
   minOrderValue: varchar("min_order_value", { length: 50 }).default("0"),
   maxUsage: integer("max_usage"),
   usedCount: integer("used_count").default(0).notNull(),
-  isActive: varchar("is_active", { length: 10 }).default("yes").notNull(),
+  // NOTE: the live DB column is BOOLEAN (the coupons table was created with
+  // a boolean is_active while the other tables use varchar 'yes'/'no').
+  // The schema must match the live column: every coupon read/write in the
+  // app uses true/false, never the 'yes'/'no' strings.
+  isActive: boolean("is_active").default(true).notNull(),
   startsAt: timestamp("starts_at"),
   expiresAt: timestamp("expires_at"),
   createdAt: timestamp("created_at").defaultNow().notNull(),

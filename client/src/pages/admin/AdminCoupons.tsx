@@ -39,7 +39,7 @@ type CouponForm = {
   maxUsage: string;
   startsAt: string;
   expiresAt: string;
-  isActive: "yes" | "no";
+  isActive: boolean;
 };
 
 const emptyForm: CouponForm = {
@@ -51,7 +51,7 @@ const emptyForm: CouponForm = {
   maxUsage: "",
   startsAt: "",
   expiresAt: "",
-  isActive: "yes",
+  isActive: true,
 };
 
 export default function AdminCoupons() {
@@ -112,9 +112,8 @@ export default function AdminCoupons() {
       maxUsage: coupon.maxUsage !== null ? String(coupon.maxUsage) : "",
       startsAt: coupon.startsAt ? new Date(coupon.startsAt).toISOString().slice(0, 16) : "",
       expiresAt: coupon.expiresAt ? new Date(coupon.expiresAt).toISOString().slice(0, 16) : "",
-      // The stored value is the varchar "yes"/"no" from the schema; anything
-      // else (e.g. a legacy boolean) is treated as active.
-      isActive: coupon.isActive === "no" ? "no" : "yes",
+      // The stored value is the live column's boolean (true/false).
+      isActive: coupon.isActive === true,
     });
     setEditingId(coupon.id);
     setDialogOpen(true);
@@ -304,8 +303,8 @@ export default function AdminCoupons() {
                   <p className="text-xs text-muted-foreground">فعّل الكوبون ليتمكن العملاء من استخدامه عند إتمام الطلب.</p>
                 </div>
                 <Switch
-                  checked={form.isActive === "yes"}
-                  onCheckedChange={(checked) => setForm(p => ({ ...p, isActive: checked ? "yes" : "no" }))}
+                  checked={form.isActive}
+                  onCheckedChange={(checked) => setForm(p => ({ ...p, isActive: checked }))}
                 />
               </div>
               <div className="flex justify-end gap-2">
@@ -381,8 +380,8 @@ export default function AdminCoupons() {
                         حتى {coupon.expiresAt ? new Date(coupon.expiresAt).toLocaleString("ar-EG", { dateStyle: "short", timeStyle: "short" }) : "لا نهاية"}
                       </TableCell>
                       <TableCell>
-                        <Badge variant={coupon.isActive === "yes" ? "default" : "destructive"}>
-                          {coupon.isActive === "yes" ? "نشط" : "متوقف"}
+                        <Badge variant={coupon.isActive === true ? "default" : "destructive"}>
+                          {coupon.isActive === true ? "نشط" : "متوقف"}
                         </Badge>
                       </TableCell>
                       <TableCell>
@@ -390,11 +389,11 @@ export default function AdminCoupons() {
                           <Button
                             variant="ghost"
                             size="icon"
-                            title={coupon.isActive === "yes" ? "إيقاف الكوبون" : "تفعيل الكوبون"}
-                            onClick={() => toggleMutation.mutate({ id: coupon.id, isActive: coupon.isActive === "yes" ? "no" : "yes" })}
+                            title={coupon.isActive === true ? "إيقاف الكوبون" : "تفعيل الكوبون"}
+                            onClick={() => toggleMutation.mutate({ id: coupon.id, isActive: !coupon.isActive })}
                             disabled={toggleMutation.isPending}
                           >
-                            {coupon.isActive === "yes" ? (
+                            {coupon.isActive === true ? (
                               <Pause className="h-4 w-4 text-amber-600" />
                             ) : (
                               <Play className="h-4 w-4 text-green-600" />
