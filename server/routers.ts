@@ -470,7 +470,7 @@ export const appRouter = router({
           const coupon = await db.getCouponByCode(input.couponCode.trim());
           const invalidReason =
             !coupon ? "رمز الكوبون غير صحيح" :
-            coupon.isActive !== "yes" ? "هذا الكوبون متوقف عن العمل" :
+            coupon.isActive !== true ? "هذا الكوبون متوقف عن العمل" :
             coupon.startsAt && coupon.startsAt > now ? "هذا الكوبون لم يبدأ بعد" :
             coupon.expiresAt && coupon.expiresAt < now ? "انتهت صلاحية هذا الكوبون" :
             coupon.maxUsage !== null && coupon.usedCount >= coupon.maxUsage ? "تم استنفاد استخدامات هذا الكوبون" :
@@ -667,7 +667,7 @@ export const appRouter = router({
           const coupon = await db.getCouponByCode(input.couponCode.trim());
           const invalidReason =
             !coupon ? couponReasons.invalidCode :
-            coupon.isActive !== "yes" ? couponReasons.inactive :
+            coupon.isActive !== true ? couponReasons.inactive :
             coupon.startsAt && coupon.startsAt > now ? couponReasons.notStarted :
             coupon.expiresAt && coupon.expiresAt < now ? couponReasons.expired :
             coupon.maxUsage !== null && coupon.usedCount >= coupon.maxUsage ? couponReasons.exhausted :
@@ -938,7 +938,7 @@ export const appRouter = router({
         discountValue: z.number().min(0),
         minOrderValue: z.number().min(0).default(0),
         maxUsage: z.number().int().min(1).optional(),
-        isActive: z.enum(["yes", "no"]).default("yes"),
+        isActive: z.boolean().default(true),
         startsAt: z.date().optional(),
         expiresAt: z.date().optional(),
       }))
@@ -967,7 +967,7 @@ export const appRouter = router({
         discountValue: z.number().min(0).optional(),
         minOrderValue: z.number().min(0).optional(),
         maxUsage: z.number().int().min(1).optional(),
-        isActive: z.enum(["yes", "no"]).optional(),
+        isActive: z.boolean().optional(),
         startsAt: z.date().optional(),
         expiresAt: z.date().optional(),
       }))
@@ -980,7 +980,7 @@ export const appRouter = router({
         return { success: true };
       }),
     toggle: adminProcedure
-      .input(z.object({ id: z.number(), isActive: z.enum(["yes", "no"]) }))
+      .input(z.object({ id: z.number(), isActive: z.boolean() }))
       .mutation(async ({ input }) => {
         await db.updateCoupon(input.id, { isActive: input.isActive });
         return { success: true };
@@ -1000,7 +1000,7 @@ export const appRouter = router({
       const coupons = await db.getAllCoupons();
       return coupons
         .filter((c) => {
-          if (c.isActive !== "yes") return false;
+          if (c.isActive !== true) return false;
           if (c.startsAt && c.startsAt > now) return false;
           if (c.expiresAt && c.expiresAt < now) return false;
           if (c.maxUsage !== null && c.usedCount >= c.maxUsage) return false;
@@ -1022,7 +1022,7 @@ export const appRouter = router({
         const now = new Date();
         const coupon = await db.getCouponByCode(input.code);
         if (!coupon) return { valid: false, reason: "رمز الكوبون غير صحيح", discount: 0 } as const;
-        if (coupon.isActive !== "yes") return { valid: false, reason: "هذا الكوبون متوقف عن العمل", discount: 0 } as const;
+        if (coupon.isActive !== true) return { valid: false, reason: "هذا الكوبون متوقف عن العمل", discount: 0 } as const;
         if (coupon.startsAt && coupon.startsAt > now) return { valid: false, reason: "هذا الكوبون لم يبدأ بعد", discount: 0 } as const;
         if (coupon.expiresAt && coupon.expiresAt < now) return { valid: false, reason: "انتهت صلاحية هذا الكوبون", discount: 0 } as const;
         if (coupon.maxUsage !== null && coupon.usedCount >= coupon.maxUsage) return { valid: false, reason: "تم استنفاد استخدامات هذا الكوبون", discount: 0 } as const;

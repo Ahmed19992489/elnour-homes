@@ -125,7 +125,9 @@ async function main() {
       discount_type VARCHAR(20) DEFAULT 'percent',
       discount_value VARCHAR(50) NOT NULL,
       min_order_value VARCHAR(50) DEFAULT '0',
-      is_active VARCHAR(10) DEFAULT 'yes',
+      -- Matches the live column: coupons.is_active is BOOLEAN (unlike the
+      -- other tables' varchar 'yes'/'no'), see drizzle/schema.ts.
+      is_active BOOLEAN DEFAULT true,
       created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
     );
   `;
