@@ -1,5 +1,6 @@
 import { useState } from "react";
 import { trpc } from "@/lib/trpc";
+import DashboardLayout from "@/components/DashboardLayout";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
@@ -38,6 +39,7 @@ type CouponForm = {
   maxUsage: string;
   startsAt: string;
   expiresAt: string;
+  isActive: "yes" | "no";
 };
 
 const emptyForm: CouponForm = {
@@ -49,6 +51,7 @@ const emptyForm: CouponForm = {
   maxUsage: "",
   startsAt: "",
   expiresAt: "",
+  isActive: "yes",
 };
 
 export default function AdminCoupons() {
@@ -109,6 +112,9 @@ export default function AdminCoupons() {
       maxUsage: coupon.maxUsage !== null ? String(coupon.maxUsage) : "",
       startsAt: coupon.startsAt ? new Date(coupon.startsAt).toISOString().slice(0, 16) : "",
       expiresAt: coupon.expiresAt ? new Date(coupon.expiresAt).toISOString().slice(0, 16) : "",
+      // The stored value is the varchar "yes"/"no" from the schema; anything
+      // else (e.g. a legacy boolean) is treated as active.
+      isActive: coupon.isActive === "no" ? "no" : "yes",
     });
     setEditingId(coupon.id);
     setDialogOpen(true);
@@ -134,6 +140,7 @@ export default function AdminCoupons() {
       discountValue: value,
       minOrderValue: min,
       maxUsage: max,
+      isActive: form.isActive,
       startsAt: form.startsAt ? new Date(form.startsAt) : undefined,
       expiresAt: form.expiresAt ? new Date(form.expiresAt) : undefined,
     };
@@ -154,14 +161,17 @@ export default function AdminCoupons() {
 
   if (isLoading) {
     return (
-      <div className="flex items-center justify-center min-h-[400px]">
-        <Loader2 className="h-8 w-8 animate-spin text-primary" />
-      </div>
+      <DashboardLayout>
+        <div className="flex items-center justify-center min-h-[400px]">
+          <Loader2 className="h-8 w-8 animate-spin text-primary" />
+        </div>
+      </DashboardLayout>
     );
   }
 
   return (
-    <div className="space-y-6">
+    <DashboardLayout>
+    <div className="space-y-6" dir="rtl">
       <div className="flex items-start justify-between gap-4 flex-wrap">
         <div>
           <h1 className="text-2xl font-bold flex items-center gap-2">
@@ -287,6 +297,16 @@ export default function AdminCoupons() {
                     dir="ltr"
                   />
                 </div>
+              </div>
+              <div className="flex items-center justify-between rounded-lg border p-3">
+                <div className="space-y-0.5">
+                  <Label>حالة الكوبون</Label>
+                  <p className="text-xs text-muted-foreground">فعّل الكوبون ليتمكن العملاء من استخدامه عند إتمام الطلب.</p>
+                </div>
+                <Switch
+                  checked={form.isActive === "yes"}
+                  onCheckedChange={(checked) => setForm(p => ({ ...p, isActive: checked ? "yes" : "no" }))}
+                />
               </div>
               <div className="flex justify-end gap-2">
                 <Button type="button" variant="outline" onClick={() => setDialogOpen(false)}>
@@ -428,5 +448,6 @@ export default function AdminCoupons() {
         </AlertDialogContent>
       </AlertDialog>
     </div>
+    </DashboardLayout>
   );
 }
