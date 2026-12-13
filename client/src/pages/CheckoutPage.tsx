@@ -29,6 +29,11 @@ export default function CheckoutPage() {
   const { user } = useAuth();
   const [, navigate] = useLocation();
   const [hydrated, setHydrated] = useState(false);
+  const [guestReceipt, setGuestReceipt] = useState<{ orderId?: number } | null>(null);
+
+  useEffect(() => {
+    if (guestReceipt) window.scrollTo(0, 0);
+  }, [guestReceipt]);
 
   const [form, setForm] = useState({
     customerName: "",
@@ -131,6 +136,11 @@ export default function CheckoutPage() {
 
   const createCartOrder = trpc.orders.createCart.useMutation({
     onSuccess: (data) => {
+      if (data.isGuest) {
+        setGuestReceipt({ orderId: data.orderId });
+        empty();
+        return;
+      }
       toast.success(
         lang === "ar"
           ? `تم استلام طلبك بنجاح${data.orderId ? ` (رقم الطلب: ${data.orderId})` : ""}. سنتواصل معك قريبًا.`
@@ -201,6 +211,33 @@ export default function CheckoutPage() {
     });
   };
 
+
+  if (guestReceipt) {
+    return (
+      <PublicLayout>
+        <div className="container max-w-3xl py-12 text-center">
+          <BadgeCheck className="mx-auto h-12 w-12 text-emerald-600" aria-hidden="true" />
+          <div role="status">
+            <h1 className="mt-4 text-2xl font-bold">
+              {lang === "ar" ? "تم استلام طلبك بنجاح" : "Your order was received"}
+            </h1>
+            {guestReceipt.orderId !== undefined && (
+              <p className="mt-2 text-lg font-semibold">
+                {lang === "ar" ? "رقم الطلب:" : "Order number:"}{" "}
+                <bdi>#{guestReceipt.orderId}</bdi>
+              </p>
+            )}
+            <p className="mt-2 text-muted-foreground">
+              {lang === "ar" ? "سنتواصل معك قريبًا لتأكيد الطلب." : "We'll contact you soon to confirm your order."}
+            </p>
+          </div>
+          <Button asChild className="mt-6">
+            <Link href="/products">{lang === "ar" ? "متابعة التسوق" : "Continue shopping"}</Link>
+          </Button>
+        </div>
+      </PublicLayout>
+    );
+  }
 
   if (!hydrated || items.length === 0) {
     return (
@@ -500,4 +537,4 @@ export default function CheckoutPage() {
       </div>
     </PublicLayout>
   );
-}
+                  }
