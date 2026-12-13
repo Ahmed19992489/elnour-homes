@@ -685,7 +685,7 @@ export const appRouter = router({
         const itemSummary = items.map((i) =>
           `«${i.product.nameAr}»${i.selectedSize ? ` (${i.selectedSize})` : ""}${i.selectedColor ? ` — ${i.selectedColor}` : ""} × ${i.quantity}`,
         );
-        const beforeDiscount = items.reduce((sum, i) => sum + i.lineTotal, 0);
+        const singleItem = items.length === 1 ? items[0] : undefined;
 
         // 4. Create the order
         const orderResult = await db.createOrder({
@@ -695,18 +695,17 @@ export const appRouter = router({
           customerAddress,
           productId: items[0].product.id,
           productName: itemSummary.join(" | "),
-          productPrice: String(Math.max(0, beforeDiscount - couponApplied.discount)),
+          productPrice: String(subtotal),
           shippingCost: String(totalShipping),
-          selectedSize: itemSummary.join(" | ").slice(0, 120),
-          selectedColor: undefined,
+          // Only a single-line order has one size; multi-line choices stay in productName.
+          selectedSize: singleItem?.selectedSize,
+          selectedColor: singleItem?.selectedColor,
           message: [input.message || ""].filter(Boolean).join(" ") || undefined,
           orderSource: input.orderSource,
           couponCode: couponApplied.valid ? input.couponCode?.trim().toUpperCase() : undefined,
           discountType: couponApplied.valid ? (couponApplied.discount > 0 ? "percent" : "none") : undefined,
           discountValue: couponApplied.valid ? String(couponApplied.discount) : undefined,
-          totalAfterDiscount: couponApplied.valid
-            ? String(Math.max(0, subtotal + totalShipping - couponApplied.discount))
-            : String(beforeDiscount + totalShipping),
+          totalAfterDiscount: String(Math.max(0, subtotal + totalShipping - couponApplied.discount)),
           userId: orderUserId,
           utmSource: input.utmSource,
           utmMedium: input.utmMedium,
@@ -741,8 +740,7 @@ export const appRouter = router({
         }
 
         // 6. In-app + customer notifications
-        const cartRawId = (orderResult[0] as any)?.id ?? (orderResult[0] as any)?.insertId;
-        const cartOrderId = typeof cartRawId === "number" ? cartRawId : undefined;
+        const cartOrderId = orderResult[0]?.id;
         if (cartOrderId) {
           await db.updateOrderNotificationStatus(cartOrderId, notificationSent);
           const createdOrder = await db.getOrderById(cartOrderId);
@@ -758,7 +756,8 @@ export const appRouter = router({
           }
         }
 
-        return { success: true, notificationSent, orderId: cartOrderId, subtotal, discount: couponApplied.discount };
+        // Some guest orders are linked by phone, but the buyer still has no session.
+        return { success: true, notificationSent, orderId: cartOrderId, isGuest: !ctx.user, subtotal, discount: couponApplied.discount };
       }),
     list: adminProcedure.query(async () => {
       return db.getOrders();
