@@ -51,6 +51,36 @@ const statusIcons: Record<string, string> = {
 
 type StatusType = "new" | "contacted" | "confirmed" | "shipped" | "delivered" | "cancelled";
 
+type OrderProductFields = {
+  productName?: string | null;
+  selectedSize?: string | null;
+  productPrice?: string | null;
+  discountValue?: string | null;
+};
+
+function getOrderProductDetails(order: OrderProductFields) {
+  const cartSummary = order.productName?.startsWith("«") && / × \d+$/.test(order.productName)
+    ? order.productName
+    : undefined;
+  const hasLegacyCartFields = cartSummary !== undefined && order.selectedSize === cartSummary.slice(0, 120);
+  const lines = cartSummary?.split(/(?<= × \d+) \| (?=«)/) ?? [];
+  const sizes = lines.flatMap((line) => {
+    const options = /^«[^»]*»(.*) × \d+$/.exec(line)?.[1];
+    const size = options?.startsWith(" (") ? /^ \((.*?)\)(?= — |$)/.exec(options)?.[1] : undefined;
+    return size ? [size] : [];
+  });
+  const selectedSize = hasLegacyCartFields || lines.length > 1
+    ? (sizes.length ? [...new Set(sizes)].join(" / ") : undefined)
+    : order.selectedSize;
+  const storedPrice = order.productPrice;
+  const discount = Number(order.discountValue ?? 0);
+  // Old cart rows stored the subtotal after the coupon and copied their item summary into selectedSize.
+  const basePrice = hasLegacyCartFields && storedPrice && Number.isFinite(Number(storedPrice)) && Number.isFinite(discount) && discount > 0
+    ? ((Math.round(Number(storedPrice) * 100) + Math.round(discount * 100)) / 100).toString()
+    : storedPrice;
+  return { selectedSize, basePrice, hasMultipleItems: lines.length > 1 };
+}
+
 export default function AdminOrders() {
   const { user, isAuthenticated } = useAuth();
   const utils = trpc.useUtils();
@@ -102,6 +132,7 @@ export default function AdminOrders() {
   
   const [updatingOrderId, setUpdatingOrderId] = useState<number | null>(null);
   const [selectedOrder, setSelectedOrder] = useState<any | null>(null);
+  const selectedProduct = selectedOrder ? getOrderProductDetails(selectedOrder) : null;
   const [adminNotes, setAdminNotes] = useState("");
   const [isGeneratingPdf, setIsGeneratingPdf] = useState(false);
 
@@ -749,7 +780,9 @@ export default function AdminOrders() {
                       <div className="p-2 rounded-lg bg-[#f8f7f4] border border-gray-200">
                         <span className="text-gray-500 block font-semibold">📏 المقاس المختار:</span>
                         <span className="font-black text-sm text-[#24211d] mt-0.5 block">
-                          {selectedOrder.selectedSize || "قياسي"}
+                          {selectedProduct?.selectedSize
+                            ? <bdi>{selectedProduct.selectedSize}</bdi>
+                            : (selectedProduct?.hasMultipleItems ? "غير محدد" : "قياسي")}
                         </span>
                       </div>
 
@@ -761,9 +794,9 @@ export default function AdminOrders() {
                       </div>
 
                       <div className="p-2 rounded-lg bg-[#f8f7f4] border border-gray-200">
-                        <span className="text-gray-500 block font-semibold">💵 السعر الأساسي:</span>
+                        <span className="text-gray-500 block font-semibold">💵 السعر الأساسي (قبل الكوبون والشحن):</span>
                         <span className="font-black text-sm text-[#24211d] mt-0.5 block">
-                          {selectedOrder.productPrice ? `${selectedOrder.productPrice} ج.م` : "-"}
+                          {selectedProduct?.basePrice ? `${selectedProduct.basePrice} ج.م` : "-"}
                         </span>
                       </div>
                     </div>
