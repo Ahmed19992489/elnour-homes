@@ -537,4 +537,4 @@ export default function CheckoutPage() {
       </div>
     </PublicLayout>
   );
-                  }
+}
